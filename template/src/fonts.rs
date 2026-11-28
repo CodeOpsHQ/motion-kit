@@ -248,3 +248,16 @@ impl OutlineBuilder for Outliner<'_> {
         self.pb.close();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dump_metrics() {
+        super::init().unwrap();
+        for (i, f) in super::fonts().list.iter().enumerate() {
+            let t = f.face.tables();
+            let os2 = t.os2.map(|o| (o.typographic_ascender(), o.typographic_descender(), o.typographic_line_gap(), o.windows_ascender(), o.windows_descender(), o.use_typographic_metrics()));
+            eprintln!("{i}: upm {} asc {} desc {} gap {} hhea {:?} os2 {:?}", f.upm, f.asc, f.desc, f.gap, (t.hhea.ascender, t.hhea.descender, t.hhea.line_gap), os2);
+        }
+    }
+}

@@ -78,6 +78,7 @@ fn main() -> Result<()> {
         rayon::ThreadPoolBuilder::new().num_threads(j).build_global()?;
     }
     fonts::init()?;
+    text::set_scale(args.scale as f32);
     let all = scenes::all();
     if args.list {
         for s in &all {

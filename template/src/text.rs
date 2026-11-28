@@ -6,7 +6,20 @@
 use crate::fonts::{Family, fonts};
 use crate::paint::{Rgba, hex};
 use crate::theme::c;
+use std::sync::atomic::{AtomicU32, Ordering};
 use tiny_skia::{Path, PathBuilder};
+
+/// Device pixels per CSS px of the output (1 = 1080p, 2 = 4K). Chrome lays text out in device
+/// pixels (zoom-for-DSF), so font metrics and baselines are rounded at this resolution.
+static SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0f32
+
+pub fn set_scale(s: f32) {
+    SCALE.store(s.to_bits(), Ordering::Relaxed);
+}
+
+fn scale() -> f32 {
+    f32::from_bits(SCALE.load(Ordering::Relaxed))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TStyle {
@@ -227,14 +240,18 @@ struct Tok {
     glyphs: Vec<Glyph>, // x relative to token start, y = 0 (baseline)
     w: f32,
     space: bool,
-    styles: Vec<TStyle>,
+    /// Styles in this token with the font each run was drawn with (for line metrics).
+    styles: Vec<(TStyle, usize)>,
 }
 
 fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
     let f = fonts();
     let mut glyphs = vec![];
     let mut x = 0.0;
-    let mut styles: Vec<TStyle> = vec![];
+    let mut styles: Vec<(TStyle, usize)> = vec![];
+    // Chrome on Linux positions glyphs at sub-pixel precision only when the device scale is > 1;
+    // at 1x, advances are rounded to whole pixels.
+    let snap = scale() <= 1.0;
     let mut i = 0;
     while i < chars.len() {
         let st = chars[i].1;
@@ -257,29 +274,37 @@ fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
                 tag: st.tag,
                 tag_in: st.tag_in,
             });
-            x += pos.x_advance as f32 * k + st.ls;
+            let adv = pos.x_advance as f32 * k;
+            x += if snap { adv.round() } else { adv } + st.ls;
         }
-        if !styles.contains(&st) {
-            styles.push(st);
+        if !styles.contains(&(st, font)) {
+            styles.push((st, font));
         }
         i = j;
     }
     Tok { glyphs, w: x, space, styles }
 }
 
-/// (above-baseline, below-baseline) of an inline box with this style, like Chrome:
-/// rounded font ascent/descent, half-leading split.
-fn metrics(st: &TStyle) -> (f32, f32) {
+/// (above-baseline, below-baseline) of an inline box with this style drawn in `font`, exactly
+/// like Chrome (Linux): layout happens in CSS px; ascent/descent/line-gap are rounded at the CSS
+/// font size; with sub-pixel glyph positioning (device scale > 1) a rounded-down descent borrows
+/// one pixel from the ascent; the half-leading is floored.
+fn metrics(st: &TStyle, font: usize) -> (f32, f32) {
     let f = fonts();
-    let font = &f.list[f.primary(st.family, st.weight)];
+    let font = &f.list[font];
     let k = st.size / font.upm;
-    let (asc, desc, gap) = ((font.asc * k).round(), (font.desc * k).round(), (font.gap * k).round());
+    let (ea, ed) = (font.asc * k, font.desc * k);
+    let (mut asc, mut desc, gap) = (ea.round(), ed.round(), (font.gap * k).round());
+    if scale() > 1.0 && desc < ed && asc >= 1.0 {
+        asc -= 1.0;
+        desc += 1.0;
+    }
     let lh = match st.lh {
         Some(m) => m * st.size,
         None => asc + desc + gap,
     };
-    let hl = (lh - (asc + desc)) / 2.0;
-    (asc + hl, lh - asc - hl)
+    let above = asc + ((lh - (asc + desc)) / 2.0).floor();
+    (above, lh - above)
 }
 
 pub fn layout(items: &[Item], base: &TStyle, flow: &Flow) -> Layout {
@@ -349,14 +374,20 @@ pub fn layout(items: &[Item], base: &TStyle, flow: &Flow) -> Layout {
     let max_w = vlines.iter().map(|l| l.w).fold(0.0, f32::max);
     let box_w = flow.width.unwrap_or(max_w.min(flow.avail));
     // 4. position
-    let strut = metrics(base);
+    let f = fonts();
+    let strut = metrics(base, f.primary(base.family, base.weight));
     let mut out = Layout { glyphs: vec![], w: box_w, h: 0.0 };
     let mut top = 0.0;
     for l in &vlines {
         let (mut above, mut below) = strut;
         for t in &l.toks {
-            for st in &t.styles {
-                let (a, b) = metrics(st);
+            for (st, font) in &t.styles {
+                // With `line-height: normal`, fallback fonts used on the line count too.
+                let primary = f.primary(st.family, st.weight);
+                if *font != primary && st.lh.is_some() {
+                    continue;
+                }
+                let (a, b) = metrics(st, if st.lh.is_some() { primary } else { *font });
                 above = above.max(a);
                 below = below.max(b);
             }
@@ -388,7 +419,10 @@ pub fn glyph_paths(l: &Layout, ox: f32, oy: f32, tag: u8) -> Vec<(Path, Rgba)> {
                 groups.len() - 1
             }
         };
-        f.outline(g.font, g.gid, g.size, ox + g.x, oy + g.y, &mut groups[idx].1);
+        // Chrome snaps text baselines to whole device pixels (sprites sit on the device grid).
+        let s = scale();
+        let by = ((oy + g.y) * s).round() / s;
+        f.outline(g.font, g.gid, g.size, ox + g.x, by, &mut groups[idx].1);
     }
     groups.into_iter().filter_map(|(c, pb)| pb.finish().map(|p| (p, c))).collect()
 }
