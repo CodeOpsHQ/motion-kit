@@ -1,12 +1,11 @@
 //! Font loading, weight matching, fallback, shaping and glyph outlines.
 //!
 //! Inter and JetBrains Mono are embedded in the binary (from ./fonts). Characters they lack
-//! (arrows, the ▌ cursor, …) fall back to a system font, the way a browser would.
+//! (arrows, the ▌ cursor, …) fall back to embedded fallback fonts, the way Chrome did.
 use anyhow::{Context, Result};
 use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, Tag};
 use rustybuzz::{Face, Feature, GlyphBuffer, UnicodeBuffer};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tiny_skia::PathBuilder;
 
@@ -61,15 +60,13 @@ const EMBEDDED: &[(&str, Family, u16, &[u8])] = &[
     ("JBM 800", Family::Mono, 800, include_bytes!("../fonts/jetbrains-mono-latin-800-normal.woff2")),
 ];
 
-/// System fallback fonts, in order of preference (file names searched under the usual font dirs).
-const FALLBACK_SANS: &[&str] = &["NotoSans[wght].ttf", "NotoSans-Bold.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "AdwaitaSans-Regular.ttf"];
-const FALLBACK_MONO: &[&str] = &[
-    "NotoSansMono[wght].ttf",
-    "NotoSansMono-Bold.ttf",
-    "DejaVuSansMono-Bold.ttf",
-    "AdwaitaMono-Bold.ttf",
-    "LiberationMono-Bold.ttf",
-    "SourceCodePro-Bold.otf",
+/// Fallback fonts for characters the web fonts lack, embedded too so output is identical on every
+/// machine. They reproduce what the old Chrome renders used: the full Inter (arrows) and
+/// Liberation Sans (the `▌` cursor, via the default sans-serif fallback).
+const INTER_FULL: &[u8] = include_bytes!("../fonts/InterVariable-4.1.ttf");
+const LIBERATION: &[(u16, &[u8])] = &[
+    (400, include_bytes!("../fonts/LiberationSans-Regular.ttf")),
+    (700, include_bytes!("../fonts/LiberationSans-Bold.ttf")),
 ];
 
 fn make_font(data: &'static [u8], wght: Option<f32>) -> Option<Font> {
@@ -80,30 +77,6 @@ fn make_font(data: &'static [u8], wght: Option<f32>) -> Option<Font> {
     let upm = face.units_per_em() as f32;
     let (asc, desc, gap) = (face.ascender() as f32, -(face.descender() as f32), face.line_gap() as f32);
     Some(Font { face, upm, asc, desc, gap })
-}
-
-fn find_system_font(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
-    fn walk(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
-        let rd = std::fs::read_dir(dir).ok()?;
-        let mut subdirs = vec![];
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                subdirs.push(p);
-            } else if p.file_name().and_then(|n| n.to_str()) == Some(name) {
-                return Some(p);
-            }
-        }
-        if depth < 4 {
-            for d in subdirs {
-                if let Some(p) = walk(&d, name, depth + 1) {
-                    return Some(p);
-                }
-            }
-        }
-        None
-    }
-    dirs.iter().find_map(|d| walk(d, name, 0))
 }
 
 impl Fonts {
@@ -121,34 +94,20 @@ impl Fonts {
                 Family::Mono => mono.push((*w, list.len() - 1)),
             }
         }
-        let mut dirs = vec![PathBuf::from("/usr/share/fonts"), PathBuf::from("/usr/local/share/fonts")];
-        if let Some(home) = std::env::var_os("HOME") {
-            dirs.push(PathBuf::from(&home).join(".local/share/fonts"));
-            dirs.push(PathBuf::from(&home).join(".fonts"));
+        let mut inter_full = vec![];
+        for w in [400u16, 500, 600, 700, 800, 900] {
+            list.push(make_font(INTER_FULL, Some(w as f32)).context("parsing InterVariable")?);
+            inter_full.push((w, list.len() - 1));
         }
-        let load_fb = |names: &[&str], list: &mut Vec<Font>| -> Vec<Fam> {
-            let mut fams = vec![];
-            for n in names {
-                let Some(path) = find_system_font(n, &dirs) else { continue };
-                let Ok(bytes) = std::fs::read(&path) else { continue };
-                let data: &'static [u8] = Box::leak(bytes.into_boxed_slice());
-                let variable = n.contains("[wght]");
-                let mut fam = vec![];
-                let weights: &[u16] = if variable { &[400, 600, 700, 800, 900] } else { &[700] };
-                for &w in weights {
-                    if let Some(f) = make_font(data, variable.then_some(w as f32)) {
-                        list.push(f);
-                        fam.push((w, list.len() - 1));
-                    }
-                }
-                if !fam.is_empty() {
-                    fams.push(fam);
-                }
-            }
-            fams
-        };
-        let fb_sans = load_fb(FALLBACK_SANS, &mut list);
-        let fb_mono = load_fb(FALLBACK_MONO, &mut list);
+        let mut liberation = vec![];
+        for (w, bytes) in LIBERATION {
+            list.push(make_font(bytes, None).context("parsing Liberation Sans")?);
+            liberation.push((*w, list.len() - 1));
+        }
+        // Chrome's per-family fallback: Inter text found the system Inter; text in the JBM family
+        // fell through to the default sans-serif (Liberation Sans).
+        let fb_sans = vec![inter_full.clone(), liberation.clone()];
+        let fb_mono = vec![liberation, inter_full];
         Ok(Fonts { list, inter, mono, fb_sans, fb_mono, warned: Mutex::new(HashSet::new()) })
     }
 
@@ -249,15 +208,3 @@ impl OutlineBuilder for Outliner<'_> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn dump_metrics() {
-        super::init().unwrap();
-        for (i, f) in super::fonts().list.iter().enumerate() {
-            let t = f.face.tables();
-            let os2 = t.os2.map(|o| (o.typographic_ascender(), o.typographic_descender(), o.typographic_line_gap(), o.windows_ascender(), o.windows_descender(), o.use_typographic_metrics()));
-            eprintln!("{i}: upm {} asc {} desc {} gap {} hhea {:?} os2 {:?}", f.upm, f.asc, f.desc, f.gap, (t.hhea.ascender, t.hhea.descender, t.hhea.line_gap), os2);
-        }
-    }
-}

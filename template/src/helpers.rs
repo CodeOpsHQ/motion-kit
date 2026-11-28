@@ -339,16 +339,74 @@ pub fn chip(x: impl N, y: impl N, h: impl N, s: &str, color: Rgba, o: O) -> Els 
 }
 
 /// Terminal / code line box. Defaults: 48 px JetBrains Mono, left aligned (`o.center()` to center).
+/// Split markup into the children of a flex container: each top-level `<span>` and each text run
+/// becomes its own flex item (runs of plain collapsible whitespace are dropped, like in CSS).
+fn flex_items(markup: &str) -> Vec<&str> {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < markup.len() {
+        let rest = &markup[i..];
+        let end = if rest.starts_with("<span") {
+            let mut depth = 0;
+            let mut j = 0;
+            loop {
+                let Some(k) = rest[j..].find('<') else { break rest.len() };
+                let at = j + k;
+                if rest[at..].starts_with("</span>") {
+                    depth -= 1;
+                    j = at + 7;
+                    if depth == 0 {
+                        break j;
+                    }
+                } else {
+                    if rest[at..].starts_with("<span") {
+                        depth += 1;
+                    }
+                    j = at + 1;
+                }
+            }
+        } else {
+            rest.find("<span").unwrap_or(rest.len())
+        };
+        let item = &rest[..end.max(1)];
+        if !item.chars().all(|c| c.is_ascii_whitespace()) {
+            out.push(item);
+        }
+        i += end.max(1);
+    }
+    out
+}
+
+/// One-line code box (`display:flex; align-items:center; padding:0 36px`): every top-level span
+/// is a separate flex item, vertically centered on its own.
 pub fn codebox(x: impl N, y: impl N, w: impl N, h: impl N, inner: &str, o: O) -> Els {
     let (x, y, w, h) = (x.f(), y.f(), w.f(), h.f());
     let st = TStyle::new(Family::Mono, 700, o.size.unwrap_or(48.0), c::W);
-    let l = lay(inner, st, Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false });
+    let flow = || Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false };
+    let items: Vec<Layout> = flex_items(inner)
+        .into_iter()
+        .map(|m| {
+            let parsed = parse(m, &st);
+            // a blockified span uses its own font for the line strut
+            let own = if m.starts_with("<span") {
+                parsed.iter().find_map(|it| if let crate::text::Item::Text(_, s) = it { Some(*s) } else { None }).unwrap_or(st)
+            } else {
+                st
+            };
+            layout(&parsed, &own, &flow())
+        })
+        .collect();
+    let total: f32 = items.iter().map(|l| l.w).sum();
     let cw = w - 6.0 - 72.0;
-    let tx = if o.center { x + 39.0 + (cw - l.w) / 2.0 } else { x + 39.0 };
-    let ty = y + 3.0 + (h - 6.0 - l.h) / 2.0;
+    let mut tx = if o.center { x + 39.0 + (cw - total) / 2.0 } else { x + 39.0 };
     let r = R::new(x, y, w, h);
     let border = (3.0, o.color.unwrap_or(c::LINE));
-    El::new(vec![boxp(r, 18.0, Some(rgba(6, 10, 20, 0.95)), Some(border), false, vec![]), plain(&l, tx, ty)], r).anim(o.a()).into()
+    let mut prims = vec![boxp(r, 18.0, Some(rgba(6, 10, 20, 0.95)), Some(border), false, vec![])];
+    for l in &items {
+        prims.push(plain(l, tx, y + 3.0 + (h - 6.0 - l.h) / 2.0));
+        tx += l.w;
+    }
+    El::new(prims, r).anim(o.a()).into()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
