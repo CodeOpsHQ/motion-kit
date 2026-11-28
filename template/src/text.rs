@@ -252,33 +252,45 @@ fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
     // Chrome on Linux positions glyphs at sub-pixel precision only when the device scale is > 1;
     // at 1x, advances are rounded to whole pixels.
     let snap = scale() <= 1.0;
+    // Chrome shapes across element boundaries when the font is the same (a color change does not
+    // break kerning or ligatures), so runs are split only on font-affecting properties.
+    let same_font = |a: &TStyle, b: &TStyle| a.family == b.family && a.weight == b.weight && a.size == b.size && a.ls == b.ls;
     let mut i = 0;
     while i < chars.len() {
         let st = chars[i].1;
         let font = f.resolve(st.family, st.weight, chars[i].0);
         let mut j = i + 1;
-        while j < chars.len() && chars[j].1 == st && f.resolve(st.family, st.weight, chars[j].0) == font {
+        while j < chars.len() && same_font(&chars[j].1, &st) && f.resolve(st.family, st.weight, chars[j].0) == font {
             j += 1;
         }
-        let s: String = chars[i..j].iter().map(|c| c.0).collect();
+        let run = &chars[i..j];
+        let s: String = run.iter().map(|c| c.0).collect();
+        // byte offset -> index in `run`, to give each glyph the style of its source character
+        let mut byte_to_char = vec![0usize; s.len() + 1];
+        for (ci, (bi, ch)) in s.char_indices().enumerate() {
+            byte_to_char[bi..bi + ch.len_utf8()].fill(ci);
+        }
         let buf = f.shape(font, &s, st.ls != 0.0);
         let k = st.size / f.list[font].upm;
         for (info, pos) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
+            let cst = run[byte_to_char[info.cluster as usize]].1;
             glyphs.push(Glyph {
                 font,
                 gid: info.glyph_id as u16,
                 size: st.size,
                 x: x + pos.x_offset as f32 * k,
                 y: -(pos.y_offset as f32) * k,
-                color: st.color,
-                tag: st.tag,
-                tag_in: st.tag_in,
+                color: cst.color,
+                tag: cst.tag,
+                tag_in: cst.tag_in,
             });
             let adv = pos.x_advance as f32 * k;
             x += if snap { adv.round() } else { adv } + st.ls;
         }
-        if !styles.contains(&(st, font)) {
-            styles.push((st, font));
+        for (_, cst) in run {
+            if !styles.contains(&(*cst, font)) {
+                styles.push((*cst, font));
+            }
         }
         i = j;
     }
