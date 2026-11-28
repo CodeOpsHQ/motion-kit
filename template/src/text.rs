@@ -285,17 +285,20 @@ fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
     Tok { glyphs, w: x, space, styles }
 }
 
-/// (above-baseline, below-baseline) of an inline box with this style drawn in `font`, exactly
-/// like Chrome (Linux): layout happens in CSS px; ascent/descent/line-gap are rounded at the CSS
-/// font size; with sub-pixel glyph positioning (device scale > 1) a rounded-down descent borrows
-/// one pixel from the ascent; the half-leading is floored.
+/// (above-baseline, below-baseline) of an inline box with this style drawn in `font`, matching
+/// Chrome (Linux) as measured against the reference renders:
+/// - layout is in CSS px; ascent/descent/line-gap are rounded at the CSS font size;
+/// - with sub-pixel glyph positioning (device scale > 1) a rounded-down descent borrows one pixel
+///   from the ascent. The references show this for Inter but not for JetBrains Mono, so it is
+///   applied per family;
+/// - the half-leading is floored.
 fn metrics(st: &TStyle, font: usize) -> (f32, f32) {
     let f = fonts();
     let font = &f.list[font];
     let k = st.size / font.upm;
     let (ea, ed) = (font.asc * k, font.desc * k);
     let (mut asc, mut desc, gap) = (ea.round(), ed.round(), (font.gap * k).round());
-    if scale() > 1.0 && desc < ed && asc >= 1.0 {
+    if st.family == Family::Inter && scale() > 1.0 && desc < ed && asc >= 1.0 {
         asc -= 1.0;
         desc += 1.0;
     }
