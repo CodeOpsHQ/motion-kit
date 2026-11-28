@@ -177,6 +177,9 @@ fn render_video(bg: &Background, built: &Built, frames: u32, scale: u32, dir: &P
     let mut ff = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", &format!("{w}x{h}"), "-framerate", &FPS.to_string(), "-i", "-"])
         .args(["-c:v", "libx264", "-preset", "veryfast", "-crf", crf, "-pix_fmt", "yuv420p", "-r", &FPS.to_string(), "-movflags", "+faststart"])
+        // Tag the stream as BT.601 limited range (what the pixels are, and what the old Chrome
+        // renders were tagged with). Untagged HD video is shown as BT.709, shifting the colors.
+        .args(["-colorspace", "bt470bg", "-color_range", "tv"])
         .arg(&tmp)
         .stdin(Stdio::piped())
         .spawn()
