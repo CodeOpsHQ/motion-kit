@@ -1,0 +1,394 @@
+//! Rich text: a tiny HTML-ish markup parser and a CSS-like line layout.
+//!
+//! Supported markup (all the scenes need): `<span class="g o b w gr mono">`,
+//! `<span style="font-family:…;font-weight:…;font-size:…px;color:#…">`, `<br>`,
+//! `<span data-anim="blink" data-in="…">` (animated run), entities `&gt; &lt; &amp; &nbsp; &quot;`.
+use crate::fonts::{Family, fonts};
+use crate::paint::{Rgba, hex};
+use crate::theme::c;
+use tiny_skia::{Path, PathBuilder};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TStyle {
+    pub family: Family,
+    pub weight: u16,
+    pub size: f32,
+    pub color: Rgba,
+    pub ls: f32,
+    /// Line-height multiplier; `None` = `normal` (font metrics).
+    pub lh: Option<f32>,
+    /// 0 = plain text, 1 = blinking run.
+    pub tag: u8,
+    pub tag_in: f32,
+}
+
+impl TStyle {
+    pub fn new(family: Family, weight: u16, size: f32, color: Rgba) -> TStyle {
+        TStyle { family, weight, size, color, ls: 0.0, lh: None, tag: 0, tag_in: 0.0 }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Item {
+    Text(String, TStyle),
+    Br,
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let pat = format!("{name}=\"");
+    let i = tag.find(&pat)? + pat.len();
+    let j = tag[i..].find('"')? + i;
+    Some(&tag[i..j])
+}
+
+fn class_color(cls: &str) -> Option<Rgba> {
+    Some(match cls {
+        "g" => c::G,
+        "o" => c::O,
+        "b" => c::B,
+        "w" => c::W,
+        "gr" => c::GR,
+        _ => return None,
+    })
+}
+
+fn parse_color(v: &str) -> Option<Rgba> {
+    let v = v.trim();
+    let h = v.strip_prefix('#')?;
+    let n = u32::from_str_radix(h, 16).ok()?;
+    match h.len() {
+        6 => Some(hex(n)),
+        3 => {
+            let (r, g, b) = ((n >> 8) & 0xF, (n >> 4) & 0xF, n & 0xF);
+            Some(hex((r * 17) << 16 | (g * 17) << 8 | (b * 17)))
+        }
+        _ => None,
+    }
+}
+
+fn apply_span(tag: &str, st: &mut TStyle) {
+    if let Some(cls) = attr(tag, "class") {
+        for cl in cls.split_whitespace() {
+            if cl == "mono" {
+                st.family = Family::Mono;
+            } else if let Some(col) = class_color(cl) {
+                st.color = col;
+            }
+        }
+    }
+    if let Some(style) = attr(tag, "style") {
+        for decl in style.split(';') {
+            let Some((k, v)) = decl.split_once(':') else { continue };
+            let v = v.trim();
+            match k.trim() {
+                "font-family" => {
+                    st.family = if v.contains("JBM") || v.contains("mono") { Family::Mono } else { Family::Inter };
+                }
+                "font-weight" => {
+                    if let Ok(w) = v.parse() {
+                        st.weight = w
+                    }
+                }
+                "font-size" => {
+                    if let Ok(s) = v.trim_end_matches("px").parse() {
+                        st.size = s
+                    }
+                }
+                "color" => {
+                    if let Some(col) = parse_color(v) {
+                        st.color = col
+                    }
+                }
+                "letter-spacing" => {
+                    if let Ok(s) = v.trim_end_matches("px").parse() {
+                        st.ls = s
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if attr(tag, "data-anim") == Some("blink") {
+        st.tag = 1;
+        st.tag_in = attr(tag, "data-in").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    }
+}
+
+fn entity(name: &str) -> Option<char> {
+    Some(match name {
+        "gt" => '>',
+        "lt" => '<',
+        "amp" => '&',
+        "nbsp" => '\u{a0}',
+        "quot" => '"',
+        "apos" => '\'',
+        "middot" => '·',
+        "rarr" => '→',
+        "larr" => '←',
+        _ => {
+            let n = name.strip_prefix('#')?;
+            let v = if let Some(h) = n.strip_prefix('x') { u32::from_str_radix(h, 16).ok()? } else { n.parse().ok()? };
+            char::from_u32(v)?
+        }
+    })
+}
+
+pub fn parse(src: &str, base: &TStyle) -> Vec<Item> {
+    let mut items = vec![];
+    let mut stack = vec![*base];
+    let mut cur = String::new();
+    let mut i = 0;
+    let b = src.as_bytes();
+    let flush = |cur: &mut String, items: &mut Vec<Item>, st: &TStyle| {
+        if !cur.is_empty() {
+            items.push(Item::Text(std::mem::take(cur), *st));
+        }
+    };
+    while i < src.len() {
+        match b[i] {
+            b'<' => {
+                let Some(j) = src[i..].find('>').map(|j| j + i) else {
+                    cur.push('<');
+                    i += 1;
+                    continue;
+                };
+                let tag = src[i + 1..j].trim();
+                flush(&mut cur, &mut items, stack.last().unwrap());
+                let name: String = tag.trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+                if tag.starts_with('/') {
+                    if stack.len() > 1 {
+                        stack.pop();
+                    }
+                } else if name == "br" {
+                    items.push(Item::Br);
+                } else if !tag.ends_with('/') {
+                    let mut st = *stack.last().unwrap();
+                    if name == "span" {
+                        apply_span(tag, &mut st);
+                    }
+                    stack.push(st);
+                }
+                i = j + 1;
+            }
+            b'&' => {
+                let end = src[i..].find(';').map(|j| j + i).filter(|&j| j - i <= 10);
+                match end.and_then(|j| entity(&src[i + 1..j]).map(|c| (c, j))) {
+                    Some((ch, j)) => {
+                        cur.push(ch);
+                        i = j + 1;
+                    }
+                    None => {
+                        cur.push('&');
+                        i += 1;
+                    }
+                }
+            }
+            _ => {
+                let ch = src[i..].chars().next().unwrap();
+                cur.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+    }
+    flush(&mut cur, &mut items, stack.last().unwrap());
+    items
+}
+
+/// One positioned glyph; (x, y) is the baseline origin relative to the text box top-left.
+#[derive(Clone, Copy, Debug)]
+pub struct Glyph {
+    pub font: usize,
+    pub gid: u16,
+    pub size: f32,
+    pub x: f32,
+    pub y: f32,
+    pub color: Rgba,
+    pub tag: u8,
+    pub tag_in: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Layout {
+    pub glyphs: Vec<Glyph>,
+    pub w: f32,
+    pub h: f32,
+}
+
+pub struct Flow {
+    /// Explicit CSS width (also the wrap width).
+    pub width: Option<f32>,
+    /// Width available for shrink-to-fit / wrapping when `width` is None.
+    pub avail: f32,
+    pub nowrap: bool,
+    pub center: bool,
+}
+
+struct Tok {
+    glyphs: Vec<Glyph>, // x relative to token start, y = 0 (baseline)
+    w: f32,
+    space: bool,
+    styles: Vec<TStyle>,
+}
+
+fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
+    let f = fonts();
+    let mut glyphs = vec![];
+    let mut x = 0.0;
+    let mut styles: Vec<TStyle> = vec![];
+    let mut i = 0;
+    while i < chars.len() {
+        let st = chars[i].1;
+        let font = f.resolve(st.family, st.weight, chars[i].0);
+        let mut j = i + 1;
+        while j < chars.len() && chars[j].1 == st && f.resolve(st.family, st.weight, chars[j].0) == font {
+            j += 1;
+        }
+        let s: String = chars[i..j].iter().map(|c| c.0).collect();
+        let buf = f.shape(font, &s, st.ls != 0.0);
+        let k = st.size / f.list[font].upm;
+        for (info, pos) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
+            glyphs.push(Glyph {
+                font,
+                gid: info.glyph_id as u16,
+                size: st.size,
+                x: x + pos.x_offset as f32 * k,
+                y: -(pos.y_offset as f32) * k,
+                color: st.color,
+                tag: st.tag,
+                tag_in: st.tag_in,
+            });
+            x += pos.x_advance as f32 * k + st.ls;
+        }
+        if !styles.contains(&st) {
+            styles.push(st);
+        }
+        i = j;
+    }
+    Tok { glyphs, w: x, space, styles }
+}
+
+/// (above-baseline, below-baseline) of an inline box with this style, like Chrome:
+/// rounded font ascent/descent, half-leading split.
+fn metrics(st: &TStyle) -> (f32, f32) {
+    let f = fonts();
+    let font = &f.list[f.primary(st.family, st.weight)];
+    let k = st.size / font.upm;
+    let (asc, desc, gap) = ((font.asc * k).round(), (font.desc * k).round(), (font.gap * k).round());
+    let lh = match st.lh {
+        Some(m) => m * st.size,
+        None => asc + desc + gap,
+    };
+    let hl = (lh - (asc + desc)) / 2.0;
+    (asc + hl, lh - asc - hl)
+}
+
+pub fn layout(items: &[Item], base: &TStyle, flow: &Flow) -> Layout {
+    // 1. hard lines of (char, style), with CSS white-space collapsing
+    let mut lines: Vec<Vec<(char, TStyle)>> = vec![vec![]];
+    for it in items {
+        match it {
+            Item::Br => lines.push(vec![]),
+            Item::Text(s, st) => {
+                let line = lines.last_mut().unwrap();
+                for ch in s.chars() {
+                    let ch = if matches!(ch, ' ' | '\n' | '\t' | '\r') { ' ' } else { ch };
+                    if ch == ' ' && line.last().is_none_or(|l| l.0 == ' ') {
+                        continue;
+                    }
+                    line.push((ch, *st));
+                }
+            }
+        }
+    }
+    let wrap_w = if flow.nowrap { f32::INFINITY } else { flow.width.unwrap_or(flow.avail) };
+    // 2. tokens -> wrapped visual lines
+    struct VLine {
+        toks: Vec<Tok>,
+        w: f32,
+    }
+    let mut vlines: Vec<VLine> = vec![];
+    for mut hl in lines {
+        while hl.last().is_some_and(|c| c.0 == ' ') {
+            hl.pop();
+        }
+        let mut toks: Vec<Tok> = vec![];
+        let mut i = 0;
+        while i < hl.len() {
+            let sp = hl[i].0 == ' ';
+            let mut j = i + 1;
+            while j < hl.len() && (hl[j].0 == ' ') == sp && !sp {
+                j += 1;
+            }
+            toks.push(shape_piece(&hl[i..j], sp));
+            i = j;
+        }
+        let mut cur = VLine { toks: vec![], w: 0.0 };
+        let mut pending: Option<Tok> = None;
+        for t in toks {
+            if t.space {
+                pending = Some(t);
+                continue;
+            }
+            let sp_w = pending.as_ref().map_or(0.0, |p| p.w);
+            if !cur.toks.is_empty() && cur.w + sp_w + t.w > wrap_w + 0.01 {
+                vlines.push(std::mem::replace(&mut cur, VLine { toks: vec![], w: 0.0 }));
+                pending = None;
+            }
+            if let Some(p) = pending.take()
+                && !cur.toks.is_empty()
+            {
+                cur.w += p.w;
+                cur.toks.push(p);
+            }
+            cur.w += t.w;
+            cur.toks.push(t);
+        }
+        vlines.push(cur);
+    }
+    // 3. box width
+    let max_w = vlines.iter().map(|l| l.w).fold(0.0, f32::max);
+    let box_w = flow.width.unwrap_or(max_w.min(flow.avail));
+    // 4. position
+    let strut = metrics(base);
+    let mut out = Layout { glyphs: vec![], w: box_w, h: 0.0 };
+    let mut top = 0.0;
+    for l in &vlines {
+        let (mut above, mut below) = strut;
+        for t in &l.toks {
+            for st in &t.styles {
+                let (a, b) = metrics(st);
+                above = above.max(a);
+                below = below.max(b);
+            }
+        }
+        let base_y = top + above;
+        let mut x = if flow.center && l.w <= box_w { (box_w - l.w) / 2.0 } else { 0.0 };
+        for t in &l.toks {
+            for g in &t.glyphs {
+                out.glyphs.push(Glyph { x: x + g.x, y: base_y + g.y, ..*g });
+            }
+            x += t.w;
+        }
+        top += above + below;
+    }
+    out.h = top;
+    out
+}
+
+/// Glyph outlines as paths (in CSS px, offset by (ox, oy)), one per color.
+/// `tag` selects which runs to include (0 = plain text).
+pub fn glyph_paths(l: &Layout, ox: f32, oy: f32, tag: u8) -> Vec<(Path, Rgba)> {
+    let f = fonts();
+    let mut groups: Vec<(Rgba, PathBuilder)> = vec![];
+    for g in l.glyphs.iter().filter(|g| g.tag == tag) {
+        let idx = match groups.iter().position(|(c, _)| *c == g.color) {
+            Some(i) => i,
+            None => {
+                groups.push((g.color, PathBuilder::new()));
+                groups.len() - 1
+            }
+        };
+        f.outline(g.font, g.gid, g.size, ox + g.x, oy + g.y, &mut groups[idx].1);
+    }
+    groups.into_iter().filter_map(|(c, pb)| pb.finish().map(|p| (p, c))).collect()
+}

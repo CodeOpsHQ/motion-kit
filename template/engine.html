@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* Fonts are bundled in ./fonts (SIL Open Font License) */
+  @font-face { font-family: 'Inter'; src: url('fonts/inter-latin-600-normal.woff2') format('woff2'); font-weight: 600; }
+  @font-face { font-family: 'Inter'; src: url('fonts/inter-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'Inter'; src: url('fonts/inter-latin-800-normal.woff2') format('woff2'); font-weight: 800; }
+  @font-face { font-family: 'Inter'; src: url('fonts/inter-latin-900-normal.woff2') format('woff2'); font-weight: 900; }
+  @font-face { font-family: 'JBM'; src: url('fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'JBM'; src: url('fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'JBM'; src: url('fonts/jetbrains-mono-latin-800-normal.woff2') format('woff2'); font-weight: 800; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #060A14; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: radial-gradient(ellipse 1500px 1050px at 35% 40%, #13213F 0%, #0B1428 48%, #060A14 100%);
+    font-family: 'Inter', sans-serif; color: #F4F7FB; }
+  #gridwrap { position: absolute; inset: 0; overflow: hidden;
+    -webkit-mask-image: radial-gradient(ellipse at 60% 50%, black 10%, transparent 78%); }
+  #grid { position: absolute; left: -120px; top: -120px; width: 2160px; height: 1320px;
+    background-image: linear-gradient(rgba(61,220,132,0.06) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(61,220,132,0.06) 1px, transparent 1px);
+    background-size: 60px 60px; }
+  #glow { position: absolute; width: 1100px; height: 1100px; right: -300px; top: -60px;
+    background: radial-gradient(circle, rgba(61,220,132,0.12) 0%, transparent 62%); }
+  #scene { position: absolute; inset: 0; }
+  .abs { position: absolute; }
+  .mono { font-family: 'JBM', monospace; }
+  .label { position: absolute; left: 80px; top: 52px; font: 700 26px 'JBM'; color: #3DDC84; letter-spacing: 3px; }
+  .card { position: absolute; background: rgba(10,16,32,0.9); border: 3px solid #2A3A5E; border-radius: 24px;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.55); }
+  .node { position: absolute; background: rgba(10,16,32,0.92); border: 3px solid #2A3A5E; border-radius: 20px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.5); padding: 10px 16px; }
+  .node .t { font: 800 40px 'JBM'; color: #F4F7FB; }
+  .node .s { font: 600 26px 'Inter'; color: #8A97B2; margin-top: 8px; }
+  .chip { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 999px;
+    font: 800 30px 'JBM'; letter-spacing: 1px; padding: 0 26px; }
+  .codebox { position: absolute; background: rgba(6,10,20,0.95); border: 3px solid #2A3A5E; border-radius: 18px;
+    display: flex; align-items: center; padding: 0 36px; font-family: 'JBM', monospace; font-weight: 700; white-space: nowrap; }
+  .g { color: #3DDC84; } .o { color: #FF8A3D; } .b { color: #5AA9FF; } .w { color: #F4F7FB; } .gr { color: #8A97B2; }
+  svg.ov { position: absolute; left: 0; top: 0; overflow: visible; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="gridwrap"><div id="grid"></div></div>
+  <div id="glow"></div>
+  <div id="scene"></div>
+</div>
+<script>
+const C = { g: '#3DDC84', o: '#FF8A3D', w: '#F4F7FB', gr: '#8A97B2', b: '#5AA9FF', line: '#2A3A5E' };
+
+/* ---------- helpers ---------- */
+function A(o) {
+  if (!o || o.in === undefined) return '';
+  return ` data-in="${o.in}" data-anim="${o.anim || 'up'}" data-dur="${o.dur || 0.6}"` +
+         (o.out !== undefined ? ` data-out="${o.out}"` : '');
+}
+function txt(x, y, s, o = {}) {
+  const st = `left:${x}px;top:${y}px;font:${o.weight || 700} ${o.size || 48}px ${o.mono ? "'JBM'" : "'Inter'"};` +
+    `color:${o.color || C.w};` + (o.w ? `width:${o.w}px;` : '') + (o.align ? `text-align:${o.align};` : '') +
+    (o.ls !== undefined ? `letter-spacing:${o.ls}px;` : '') + (o.lh ? `line-height:${o.lh};` : 'line-height:1.15;') +
+    (o.nowrap ? 'white-space:nowrap;' : '') + (o.extra || '');
+  return `<div class="abs" style="${st}"${A(o)}>${s}</div>`;
+}
+function label(s) { return `<div class="label">${s}</div>`; }
+function title(s, o = {}) { return txt(o.x ?? 80, o.y ?? 100, s, { size: o.size || 76, weight: 900, ls: -1.5, in: o.in ?? 0.15, anim: 'up', w: o.w, align: o.align, color: o.color }); }
+function node(x, y, w, h, t, s, color, o = {}) {
+  return `<div class="node" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-color:${color || C.line};` +
+    (o.dashed ? 'border-style:dashed;' : '') + (o.glow ? `box-shadow:0 0 40px ${color}55, 0 18px 50px rgba(0,0,0,.5);` : '') + `"${A(o)}>` +
+    `<div class="t" style="${o.tsize ? `font-size:${o.tsize}px;` : ''}${o.tcolor ? `color:${o.tcolor};` : ''}">${t}</div>` +
+    (s ? `<div class="s" style="${o.ssize ? `font-size:${o.ssize}px;` : ''}">${s}</div>` : '') + `</div>`;
+}
+function card(x, y, w, h, inner, color, o = {}) {
+  return `<div class="card" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-color:${color || C.line};${o.bg ? `background:${o.bg};` : ''}"${A(o)}>${inner}</div>`;
+}
+function chip(x, y, h, s, color, o = {}) {
+  const fill = o.fill ? `background:${color};color:#06120C;` : `border:3px solid ${color};color:${color};background:rgba(6,10,20,.85);`;
+  return `<div class="chip" style="left:${x}px;top:${y}px;height:${h}px;${o.w ? `width:${o.w}px;` : ''}${o.size ? `font-size:${o.size}px;` : ''}${fill}"${A(o)}>${s}</div>`;
+}
+function codebox(x, y, w, h, inner, o = {}) {
+  return `<div class="codebox" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;font-size:${o.size || 48}px;${o.color ? `border-color:${o.color};` : ''}${o.center ? 'justify-content:center;' : ''}"${A(o)}>${inner}</div>`;
+}
+function icon(kind, x, y, s, o = {}) {
+  const body = kind === 'check'
+    ? `<circle cx="24" cy="24" r="22" fill="${C.g}"/><path d="M13 25 l7.5 7.5 l14.5 -16" stroke="#06120C" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+    : kind === 'cross'
+    ? `<circle cx="24" cy="24" r="22" fill="${C.o}"/><path d="M16 16 L32 32 M32 16 L16 32" stroke="#1A0B02" stroke-width="5.5" stroke-linecap="round"/>`
+    : `<path d="M24 4 L46 43 H2 Z" fill="${C.o}" stroke="#1A0B02" stroke-width="2" stroke-linejoin="round"/><rect x="21.5" y="16" width="5" height="15" rx="2" fill="#1A0B02"/><circle cx="24" cy="36.5" r="3" fill="#1A0B02"/>`;
+  return `<svg class="abs" style="left:${x}px;top:${y}px" width="${s}" height="${s}" viewBox="0 0 48 48"${A(o)}>${body}</svg>`;
+}
+function num(x, y, n, o = {}) {
+  const s = o.s || 84;
+  return `<div class="abs" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;border:4px solid ${o.color || C.g};border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 ${Math.round(s * 0.5)}px 'JBM';color:${o.color || C.g};background:rgba(6,10,20,.8)"${A(o)}>${n}</div>`;
+}
+/* arrows: path drawn, head fades in */
+function arrowPts(pts, o = {}) {
+  const color = o.color || C.gr, w = o.width || 5, tin = o.in ?? 0, d = o.dur || 0.6;
+  const dpath = 'M' + pts.map(p => p.join(' ')).join(' L');
+  const [x2, y2] = pts[pts.length - 1], [x1, y1] = pts[pts.length - 2];
+  const ang = Math.atan2(y2 - y1, x2 - x1), L = 24, W = 13;
+  const bx = x2 - L * Math.cos(ang), by = y2 - L * Math.sin(ang);
+  const p1 = [bx + W * Math.sin(ang), by - W * Math.cos(ang)], p2 = [bx - W * Math.sin(ang), by + W * Math.cos(ang)];
+  // shorten the line so it ends at the arrow base
+  const lineEnd = [x2 - (L - 4) * Math.cos(ang), y2 - (L - 4) * Math.sin(ang)];
+  const dline = 'M' + pts.slice(0, -1).map(p => p.join(' ')).join(' L') + ' L' + lineEnd.join(' ');
+  return `<path d="${dline}" stroke="${color}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"${o.dash ? ` stroke-dasharray-static="1"` : ''} data-in="${tin}" data-anim="draw" data-dur="${d}"/>` +
+         `<polygon points="${x2},${y2} ${p1.join(',')} ${p2.join(',')}" fill="${color}" data-in="${tin + d * 0.85}" data-anim="fade" data-dur="0.15"/>`;
+}
+function arrow(x1, y1, x2, y2, o = {}) { return arrowPts([[x1, y1], [x2, y2]], o); }
+function lineP(pts, o = {}) {
+  return `<path d="M${pts.map(p => p.join(' ')).join(' L')}" stroke="${o.color || C.gr}" stroke-width="${o.width || 5}" fill="none" stroke-linecap="round" stroke-linejoin="round" data-in="${o.in ?? 0}" data-anim="draw" data-dur="${o.dur || 0.6}"/>`;
+}
+function svg(inner) { return `<svg class="ov" width="1920" height="1080">${inner}</svg>`; }
+function strike(x, y, w, color, o = {}) {
+  return `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:8px;background:${color};border-radius:4px;transform-origin:left center;box-shadow:0 0 0 2px rgba(0,0,0,.6)" data-in="${o.in}" data-anim="grow" data-dur="${o.dur || 0.5}"></div>`;
+}
+function bar(x, y, w, h, color, o = {}) {
+  return `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${color};border-radius:${h / 2}px;transform-origin:left center" data-in="${o.in}" data-anim="grow" data-dur="${o.dur || 0.8}"></div>`;
+}
+
+/* ---------- scenes ---------- */
+const S = {};
+function chapterCard(n, t, sub) {
+  return {
+    dur: 3.5,
+    html: label(`CHAPTER ${n}`) +
+      txt(160, 250, `0${n}`, { size: 230, weight: 800, mono: true, color: 'transparent', extra: `-webkit-text-stroke:4px ${C.g};`, in: 0.05, anim: 'left' }) +
+      txt(160, 545, t, { size: 112, weight: 900, ls: -2, in: 0.3, anim: 'up' }) +
+      bar(165, 700, 760, 10, C.g, { in: 0.6, dur: 0.7 }) +
+      txt(160, 745, sub, { size: 46, weight: 600, color: C.gr, in: 0.9 })
+  };
+}
+
+S['01_coldopen_promise'] = { dur: 12, html:
+  txt(1250, 160, '&gt;_', { size: 520, weight: 800, mono: true, color: 'rgba(61,220,132,0.07)', in: 0, anim: 'fade', dur: 1 }) +
+  txt(160, 210, 'Rootless Podman', { size: 124, weight: 900, ls: -3, in: 0.15 }) +
+  txt(160, 350, 'in 10 minutes', { size: 124, weight: 900, ls: -3, color: C.g, in: 0.55 }) +
+  icon('check', 160, 585, 64, { in: 1.6, anim: 'pop' }) + txt(255, 588, 'No root daemon', { size: 56, in: 1.6, anim: 'left' }) +
+  icon('check', 160, 690, 64, { in: 4.8, anim: 'pop' }) + txt(255, 693, 'Fix the 2 permission errors', { size: 56, in: 4.8, anim: 'left' }) +
+  icon('check', 160, 795, 64, { in: 7.6, anim: 'pop' }) + txt(255, 798, 'Containers that survive a reboot', { size: 56, in: 7.6, anim: 'left' })
+};
+
+S['02_intro_brand'] = { dur: 8, html:
+  txt(0, 330, `<span class="g">&gt;_</span> CodeOps HQ<span class="g" data-in="0.2" data-anim="blink">▌</span>`, { size: 150, weight: 800, mono: true, w: 1920, align: 'center', in: 0.15, anim: 'pop', dur: 0.7 }) +
+  txt(0, 560, 'Running Docker on Linux? This one’s for you.', { size: 56, weight: 600, color: C.gr, w: 1920, align: 'center', in: 1.3 }) +
+  chip(540, 690, 90, 'Laptop', C.g, { size: 40, w: 260, in: 2.0, anim: 'pop' }) +
+  chip(830, 690, 90, 'Homelab', C.g, { size: 40, w: 260, in: 2.3, anim: 'pop' }) +
+  chip(1120, 690, 90, 'VPS', C.g, { size: 40, w: 260, in: 2.6, anim: 'pop' })
+};
+
+(function () {
+  const rows = [
+    ['Why Podman is different', ''],
+    ['Drop-in install', ''],
+    ['Fixing the friction', 'volumes · UIDs · ports'],
+    ['Compose &amp; Pods', ''],
+    ['Quadlets', '']
+  ];
+  const ins = [1.0, 4.5, 8.5, 12.0, 13.5];
+  let h = label('THE PLAN') + title('The plan', { y: 105, size: 96 });
+  rows.forEach((r, i) => {
+    const y = 270 + i * 140;
+    h += num(160, y, i + 1, { in: ins[i], anim: 'pop', color: i === 4 ? C.o : C.g });
+    h += txt(290, y + 10, r[0], { size: 58, weight: 800, in: ins[i], anim: 'left' });
+    if (r[1]) h += txt(1000, y + 22, r[1], { size: 40, weight: 600, color: C.gr, in: ins[i] + 0.3, anim: 'fade' });
+  });
+  h += chip(640, 270 + 4 * 140 + 8, 70, 'the reason I switched', C.o, { in: 15.5, anim: 'pop', size: 28 });
+  S['03_intro_roadmap'] = { dur: 20, html: h };
+})();
+
+S['04_ch1_title'] = chapterCard(1, 'Daemonless &amp; Rootless', 'Why Podman isn’t just a Docker clone');
+S['07_ch2_title'] = chapterCard(2, 'Install &amp; Drop-in', 'Your muscle memory still works');
+S['13_ch3_title'] = chapterCard(3, 'Fixing the Friction', 'UIDs · volumes · ports');
+S['17_ch4_title'] = chapterCard(4, 'Compose &amp; Pods', 'Bring your YAML — and a new superpower');
+S['20_ch5_title'] = chapterCard(5, 'Quadlets', 'Containers that survive a reboot');
+
+(function () {
+  const X = [330, 735, 1140, 1545], W = 315, H = 170, yD = 255, yP = 660;
+  let h = label('01 · DAEMONLESS &amp; ROOTLESS') + title('Who runs your containers?', { y: 100, size: 66 });
+  h += txt(80, yD + 62, 'DOCKER', { size: 40, weight: 800, mono: true, color: C.b, in: 0.6, anim: 'fade' });
+  h += node(X[0], yD, W, H, 'docker', 'CLI · runs as you', C.b, { in: 1.0 });
+  h += node(X[1], yD, W, H, 'docker.sock', 'the API socket', C.b, { in: 2.2, tsize: 36 });
+  h += node(X[2], yD, W, H, 'dockerd', 'daemon · always on', C.o, { in: 3.4, glow: true });
+  h += chip(X[2] + 92, yD - 34, 64, 'ROOT', C.o, { fill: true, in: 4.4, anim: 'pop' });
+  h += node(X[3], yD, W, H, 'containers', 'started by root', C.o, { in: 5.6 });
+  h += `<div class="abs" style="left:80px;top:540px;width:1780px;height:2px;background:${C.line}" data-in="11.5" data-anim="fade"></div>`;
+  h += txt(80, yP + 62, 'PODMAN', { size: 40, weight: 800, mono: true, color: C.g, in: 12.5, anim: 'fade' });
+  h += node(X[0], yP, W, H, 'podman', 'runs as you', C.g, { in: 13.5 });
+  h += node(X[1], yP, W, H, 'conmon', 'tiny monitor · you', C.g, { in: 15.0 });
+  h += node(X[2], yP, W, H, 'container', 'UID 1000 = you', C.g, { in: 16.5, glow: true });
+  h += chip(X[2] + 105, yP - 34, 64, 'YOU', C.g, { fill: true, in: 17.5, anim: 'pop' });
+  h += node(X[3], yP, W, H, 'no daemon', 'nothing runs in the background', C.g, { in: 18.8, dashed: true, tcolor: C.g, ssize: 24 });
+  const yc1 = yD + H / 2, yc2 = yP + H / 2;
+  h += svg(
+    arrow(X[0] + W + 8, yc1, X[1] - 8, yc1, { in: 1.8, color: C.b }) +
+    arrow(X[1] + W + 8, yc1, X[2] - 8, yc1, { in: 3.0, color: C.b }) +
+    arrow(X[2] + W + 8, yc1, X[3] - 8, yc1, { in: 4.8, color: C.o }) +
+    arrow(X[0] + W + 8, yc2, X[1] - 8, yc2, { in: 14.4, color: C.g }) +
+    arrow(X[1] + W + 8, yc2, X[2] - 8, yc2, { in: 15.9, color: C.g })
+  );
+  S['05_ch1_who-runs-containers'] = { dur: 28, html: h };
+})();
+
+(function () {
+  let h = label('01 · DAEMONLESS &amp; ROOTLESS') + title('To be fair…', { y: 100, size: 88 });
+  h += txt(80, 215, 'Docker has a rootless mode too. The difference is the design.', { size: 44, weight: 600, color: C.gr, in: 0.8 });
+  h += card(80, 340, 840, 560, '', C.b, { in: 1.6, anim: 'pop' });
+  h += txt(140, 390, 'Docker rootless mode', { size: 50, weight: 800, mono: true, color: C.b, in: 1.8 });
+  [['Opt-in, extra setup', 2.4], ['Added later', 2.8], ['dockerd still runs<br><span class="gr" style="font-size:36px">as your user</span>', 3.2]].forEach(([s, t], i) => {
+    h += txt(140, 500 + i * 115, '•', { size: 48, color: C.b, in: t });
+    h += txt(190, 500 + i * 115, s, { size: 46, weight: 600, in: t, anim: 'left' });
+  });
+  h += card(1000, 340, 840, 560, '', C.g, { in: 4.0, anim: 'pop' });
+  h += txt(1060, 390, 'Podman', { size: 50, weight: 800, mono: true, color: C.g, in: 4.2 });
+  [['Rootless by design', 4.8], ['No daemon at all', 5.3], ['Same CLI, rootless<br><span class="gr" style="font-size:36px">or with sudo</span>', 5.8]].forEach(([s, t], i) => {
+    h += icon('check', 1060, 502 + i * 115, 48, { in: t, anim: 'pop' });
+    h += txt(1130, 500 + i * 115, s, { size: 46, weight: 600, in: t, anim: 'left' });
+  });
+  S['06_ch1_docker-rootless-mode'] = { dur: 14, html: h };
+})();
+
+(function () {
+  let h = label('02 · INSTALL');
+  h += codebox(160, 140, 1600, 130, `<span class="g">$</span>&nbsp;<span class="w">podman --version</span>`, { size: 60, in: 0.3, anim: 'wipe', dur: 1.0 });
+  h += txt(160, 330, 'Which version do you need?', { size: 60, weight: 800, in: 1.2 });
+  const y = 640;
+  h += bar(200, y, 1520, 14, '#24324F', { in: 1.6, dur: 0.9 });
+  h += bar(620, y, 1100, 14, C.g, { in: 3.6, dur: 0.9 });
+  const marks = [
+    [330, '4.3', 'Debian 12', 'no Quadlets', C.o, 2.4],
+    [620, '4.4', 'Quadlets', 'arrive', C.w, 3.4],
+    [1060, '5.x', 'recommended', 'pasta default', C.g, 4.6],
+    [1480, '6.x', 'latest', 'slirp4netns gone', C.g, 5.6]
+  ];
+  marks.forEach(([x, v, a, b, col, t]) => {
+    h += `<div class="abs" style="left:${x - 18}px;top:${y - 11}px;width:36px;height:36px;border-radius:50%;background:${col};border:5px solid #060A14" data-in="${t}" data-anim="pop" data-dur="0.4"></div>`;
+    h += txt(x - 150, y - 110, v, { size: 64, weight: 800, mono: true, color: col, w: 300, align: 'center', in: t });
+    h += txt(x - 170, y + 50, a, { size: 38, weight: 700, w: 340, align: 'center', in: t + 0.15 });
+    h += txt(x - 170, y + 100, b, { size: 32, weight: 600, color: C.gr, w: 340, align: 'center', in: t + 0.25 });
+  });
+  h += txt(0, 900, 'Need Quadlets? You need <span class="g">4.4 or newer</span>.', { size: 50, weight: 700, w: 1920, align: 'center', in: 7.0 });
+  S['08_ch2_version-check'] = { dur: 12, html: h };
+})();
+
+(function () {
+  let h = label('02 · INSTALL') + title('Install: one package', { y: 100, size: 88 });
+  const rows = [['Fedora', 'sudo dnf install podman'], ['Ubuntu / Debian', 'sudo apt install podman'], ['Arch', 'sudo pacman -S podman']];
+  rows.forEach(([d, c], i) => {
+    const y = 300 + i * 160, t = 1.0 + i * 0.8;
+    h += txt(160, y + 32, d, { size: 46, weight: 700, color: C.gr, in: t, anim: 'left' });
+    h += codebox(620, y, 1140, 120, `<span class="g">$</span>&nbsp;<span class="w">${c}</span>`, { size: 50, in: t + 0.2, anim: 'wipe', dur: 0.8 });
+  });
+  h += txt(160, 820, 'Also pulls in <span class="g mono">crun</span> <span class="gr">(runtime)</span> and <span class="g mono">pasta</span> <span class="gr">(rootless networking)</span>', { size: 46, weight: 700, in: 3.8 });
+  S['09_ch2_install'] = { dur: 12, html: h };
+})();
+
+(function () {
+  let h = label('02 · INSTALL') + title('Rootless networking', { y: 100, size: 88 });
+  h += card(160, 300, 760, 440, '', C.o, { in: 0.8, anim: 'pop' });
+  h += icon('cross', 220, 360, 72, { in: 1.0, anim: 'pop' });
+  h += txt(220, 480, 'slirp4netns', { size: 72, weight: 800, mono: true, color: C.gr, in: 1.0 });
+  h += strike(212, 525, 520, C.o, { in: 1.6 });
+  h += txt(220, 600, 'Removed in Podman 6', { size: 44, weight: 700, color: C.o, in: 1.9 });
+  h += card(1000, 300, 760, 440, '', C.g, { in: 2.6, anim: 'pop' });
+  h += icon('check', 1060, 360, 72, { in: 2.8, anim: 'pop' });
+  h += txt(1060, 480, 'pasta', { size: 72, weight: 800, mono: true, color: C.g, in: 2.8 });
+  h += txt(1060, 600, 'Default since Podman 5', { size: 44, weight: 700, color: C.w, in: 3.2 });
+  h += txt(0, 830, 'Older guides still say “install slirp4netns” — skip it.', { size: 44, weight: 600, color: C.gr, w: 1920, align: 'center', in: 4.4 });
+  S['10_ch2_pasta-networking'] = { dur: 10, html: h };
+})();
+
+(function () {
+  let h = label('02 · INSTALL') + title('Keep your muscle memory', { y: 100, size: 88 });
+  h += codebox(360, 300, 1200, 160, `<span class="b">alias</span>&nbsp;<span class="w">docker</span><span class="gr">=</span><span class="g">podman</span>`, { size: 76, in: 0.8, anim: 'wipe', dur: 1.2, center: true, color: C.g });
+  ['docker ps', 'docker build', 'docker run'].forEach((c, i) => {
+    const x = 270 + i * 470, t = 2.4 + i * 0.4;
+    h += codebox(x, 560, 430, 110, `<span class="w">${c}</span>`, { size: 44, in: t, anim: 'pop', center: true });
+    h += icon('check', x + 395, 540, 52, { in: t + 0.2, anim: 'pop' });
+  });
+  h += txt(0, 790, 'Tools that need a real <span class="mono w">docker</span> command or socket? Install <span class="mono g">podman-docker</span>', { size: 40, weight: 600, color: C.gr, w: 1920, align: 'center', in: 4.4 });
+  S['11_ch2_alias'] = { dur: 9, html: h };
+})();
+
+(function () {
+  let h = label('02 · INSTALL') + title('Use full image names', { y: 100, size: 88 });
+  h += icon('cross', 160, 345, 72, { in: 1.0, anim: 'pop' });
+  h += codebox(270, 320, 1490, 130, `<span class="o">nginx</span>&nbsp;&nbsp;<span class="gr" style="font-family:Inter;font-weight:600;font-size:40px">→ may ask which registry you mean</span>`, { size: 60, in: 1.0, anim: 'left' });
+  h += icon('check', 160, 545, 72, { in: 2.2, anim: 'pop' });
+  h += codebox(270, 520, 1490, 130, `<span class="g">docker.io/library/nginx</span>`, { size: 60, in: 2.2, anim: 'left', color: C.g });
+  h += txt(0, 760, 'Podman doesn’t assume Docker Hub.', { size: 50, weight: 700, w: 1920, align: 'center', in: 3.6 });
+  S['12_ch2_full-image-names'] = { dur: 10, html: h };
+})();
+
+(function () {
+  let h = label('03 · FIXING THE FRICTION') + title('Root inside. You outside.', { y: 100, size: 80 });
+  h += txt(200, 245, 'INSIDE THE CONTAINER', { size: 30, weight: 800, mono: true, color: C.gr, ls: 2, in: 0.6, anim: 'fade' });
+  h += txt(1080, 245, 'ON THE HOST', { size: 30, weight: 800, mono: true, color: C.gr, ls: 2, in: 0.6, anim: 'fade' });
+  h += node(200, 300, 620, 140, 'UID 0', 'root', C.o, { in: 1.2, tsize: 52 });
+  h += node(1080, 300, 640, 140, 'UID 1000', 'you', C.g, { in: 2.6, tsize: 52, glow: true });
+  h += node(200, 480, 620, 140, 'UID 1 – 65536', 'other container users', C.b, { in: 4.0, tsize: 46 });
+  h += node(1080, 480, 640, 140, 'UID 100000 – 165535', 'your sub-IDs', C.b, { in: 5.4, tsize: 42 });
+  h += svg(arrow(840, 370, 1060, 370, { in: 2.0, color: C.g }) + arrow(840, 550, 1060, 550, { in: 4.8, color: C.b }));
+  h += codebox(200, 680, 1520, 120, `<span class="gr">/etc/subuid</span>&nbsp;&nbsp;&nbsp;<span class="g">you:100000:65536</span>`, { size: 50, in: 10.5, anim: 'wipe', dur: 1.0 });
+  h += card(200, 840, 1520, 150, '', C.o, { in: 16.0, anim: 'pop', bg: 'rgba(40,20,8,0.85)' });
+  h += txt(240, 862, '<span class="o" style="font-family:Inter;font-weight:800">Missing?</span>&nbsp; <span class="w">sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER</span>', { size: 29, mono: true, weight: 700, nowrap: true, in: 16.2, anim: 'fade' });
+  h += txt(240, 920, '<span class="w">podman system migrate</span>', { size: 29, mono: true, weight: 700, in: 16.5, anim: 'fade', extra: 'padding-left:150px;' });
+  S['14_ch3_uid-mapping'] = { dur: 22, html: h };
+})();
+
+(function () {
+  let h = label('03 · FIXING THE FRICTION') + title('Permission denied on a volume?', { y: 95, size: 72 });
+  h += node(660, 215, 600, 110, 'permission denied', '', C.o, { in: 0.2, tsize: 44, tcolor: C.o });
+  h += node(180, 430, 600, 150, 'SELinux', 'Fedora · RHEL', C.b, { in: 1.2 });
+  h += node(180, 650, 600, 140, '-v ./data:/data<span class="g">:Z</span>', 'labels the folder for this container', C.g, { in: 5.5, tsize: 44, ssize: 26 });
+  h += card(180, 830, 600, 160, '', C.o, { in: 12.0, anim: 'pop', bg: 'rgba(40,20,8,0.9)' });
+  h += icon('warn', 215, 865, 64, { in: 12.2, anim: 'pop' });
+  h += txt(305, 856, 'Never <span class="mono o">:Z</span> on', { size: 40, weight: 800, in: 12.2, anim: 'fade' });
+  h += txt(305, 912, '$HOME · /etc · /usr', { size: 38, weight: 800, mono: true, color: C.o, in: 12.4, anim: 'fade' });
+  h += node(1140, 430, 600, 150, 'UID mismatch', 'Ubuntu · Arch', C.b, { in: 22.0 });
+  h += node(1000, 650, 420, 170, '<span class="g">:U</span>', 'data folders<br>(e.g. a database)', C.g, { in: 37.0, tsize: 64, ssize: 26 });
+  h += node(1460, 650, 420, 170, '--userns=<br>keep-id', 'dev folders you edit', C.g, { in: 45.0, tsize: 36, tcolor: C.g, ssize: 26 });
+  h += svg(
+    arrowPts([[960, 330], [960, 378], [480, 378], [480, 422]], { in: 0.7, color: C.b }) +
+    arrow(480, 585, 480, 642, { in: 5.0, color: C.g }) +
+    arrowPts([[960, 330], [960, 378], [1440, 378], [1440, 422]], { in: 21.5, color: C.b }) +
+    arrowPts([[1440, 585], [1440, 615], [1210, 615], [1210, 642]], { in: 36.5, color: C.g }) +
+    arrowPts([[1440, 585], [1440, 615], [1670, 615], [1670, 642]], { in: 44.5, color: C.g })
+  );
+  S['15_ch3_volume-permissions'] = { dur: 58, html: h };
+})();
+
+(function () {
+  let h = label('03 · FIXING THE FRICTION') + title('Ports below 1024 need root', { y: 100, size: 80 });
+  const y = 400;
+  h += bar(200, y, 360, 26, C.o, { in: 0.8, dur: 0.6 });
+  h += bar(566, y, 1154, 26, C.g, { in: 1.4, dur: 0.9 });
+  h += txt(170, y - 80, 'privileged · root only', { size: 38, weight: 800, color: C.o, in: 1.0 });
+  h += txt(900, y - 80, 'fine for your user', { size: 38, weight: 800, color: C.g, in: 1.8 });
+  h += txt(185, y + 45, '0', { size: 36, mono: true, color: C.gr, in: 1.0, anim: 'fade' });
+  h += txt(470, y + 45, '1023 | 1024', { size: 36, mono: true, color: C.gr, in: 1.4, anim: 'fade' });
+  h += txt(1600, y + 45, '65535', { size: 36, mono: true, color: C.gr, in: 2.0, anim: 'fade' });
+  h += icon('cross', 200, 590, 72, { in: 3.0, anim: 'pop' });
+  h += codebox(300, 570, 520, 112, '<span class="o">-p 80:80</span>', { size: 60, in: 3.0, anim: 'left' });
+  h += icon('check', 200, 740, 72, { in: 4.2, anim: 'pop' });
+  h += codebox(300, 720, 560, 112, '<span class="g">-p 8080:80</span>', { size: 60, in: 4.2, anim: 'left', color: C.g });
+  h += txt(900, 748, '+ a reverse proxy in front', { size: 48, weight: 700, in: 4.8, anim: 'left' });
+  h += txt(200, 905, '<span class="mono gr" style="font-size:32px">net.ipv4.ip_unprivileged_port_start=80</span>&nbsp; <span class="gr">← possible, but I keep the defaults</span>', { size: 36, weight: 600, in: 6.0, anim: 'fade' });
+  S['16_ch3_ports'] = { dur: 14, html: h };
+})();
+
+(function () {
+  let h = label('04 · COMPOSE &amp; PODS') + title('podman compose is a thin wrapper', { y: 100, size: 70 });
+  h += node(610, 230, 700, 130, 'podman compose up -d', '', C.b, { in: 0.6, tsize: 44 });
+  h += node(160, 500, 760, 170, 'docker-compose', 'used first, if installed', C.w, { in: 7.5 });
+  h += node(1000, 500, 760, 170, 'podman-compose', 'community tool · the fallback', C.w, { in: 9.5 });
+  h += svg(
+    arrowPts([[960, 365], [960, 430], [540, 430], [540, 492]], { in: 7.0, color: C.b }) +
+    arrowPts([[960, 365], [960, 430], [1380, 430], [1380, 492]], { in: 9.0, color: C.b })
+  );
+  h += card(160, 720, 760, 150, '', C.o, { in: 12.5, anim: 'pop', bg: 'rgba(40,20,8,0.85)' });
+  h += txt(195, 738, 'needs the Podman socket:', { size: 32, weight: 700, color: C.o, in: 12.7, anim: 'fade' });
+  h += txt(195, 795, 'systemctl --user enable --now podman.socket', { size: 27, weight: 700, mono: true, nowrap: true, in: 12.9, anim: 'fade' });
+  h += txt(1000, 760, 'Most compose files run unchanged.<br><span class="g">Test yours first.</span>', { size: 46, weight: 700, in: 17.0, lh: 1.3 });
+  S['18_ch4_compose-wrapper'] = { dur: 24, html: h };
+})();
+
+(function () {
+  let h = label('04 · COMPOSE &amp; PODS') + title('Pods: a Kubernetes idea, built in', { y: 100, size: 70 });
+  h += `<div class="abs" style="left:240px;top:230px;width:1440px;height:470px;border:4px dashed ${C.g};border-radius:40px;background:rgba(61,220,132,0.04)" data-in="0.6" data-anim="pop" data-dur="0.6"></div>`;
+  h += chip(290, 205, 56, 'POD · one network · one IP', C.g, { fill: true, in: 1.0, anim: 'pop', size: 28 });
+  h += node(320, 360, 300, 200, 'infra', 'holds the network', C.gr, { in: 1.6, ssize: 24 });
+  h += node(720, 360, 360, 200, 'app', 'your backend', C.b, { in: 2.2 });
+  h += node(1280, 360, 320, 200, 'db', 'your database', C.b, { in: 2.8 });
+  h += txt(1080, 400, 'localhost', { size: 30, weight: 700, mono: true, color: C.g, w: 200, align: 'center', in: 8.7, anim: 'fade' });
+  h += svg(arrow(1090, 470, 1270, 470, { in: 8.5, color: C.g }));
+  h += codebox(240, 790, 1060, 120, `<span class="g">$</span>&nbsp;<span class="w">podman kube generate mypod &gt; mypod.yaml</span>`, { size: 38, in: 11.5, anim: 'wipe', dur: 1.0 });
+  h += svg(arrow(1320, 850, 1420, 850, { in: 12.6, color: C.b }));
+  h += chip(1440, 805, 90, 'Kubernetes YAML', C.b, { in: 13.0, anim: 'pop', size: 34 });
+  S['19_ch4_pods'] = { dur: 20, html: h };
+})();
+
+S['21_ch5_who-restarts'] = { dur: 12, html:
+  label('05 · QUADLETS') +
+  txt(0, 230, 'No daemon…', { size: 84, weight: 800, color: C.gr, w: 1920, align: 'center', in: 0.2 }) +
+  txt(0, 345, 'so who restarts your containers?', { size: 84, weight: 900, w: 1920, align: 'center', in: 0.8 }) +
+  txt(0, 520, 'systemd', { size: 190, weight: 800, mono: true, color: C.g, w: 1920, align: 'center', in: 2.4, anim: 'pop', dur: 0.7, extra: 'text-shadow:0 0 50px rgba(61,220,132,.45);' }) +
+  txt(0, 790, 'It already manages everything else on your machine.', { size: 46, weight: 600, color: C.gr, w: 1920, align: 'center', in: 3.4 })
+};
+
+(function () {
+  let h = label('05 · QUADLETS') + title('The old way vs the new way', { y: 100, size: 80 });
+  h += card(160, 290, 760, 460, '', C.o, { in: 0.8, anim: 'pop' });
+  h += icon('cross', 220, 350, 72, { in: 1.0, anim: 'pop' });
+  h += txt(220, 475, 'podman generate systemd', { size: 44, weight: 800, mono: true, color: C.gr, in: 1.0, nowrap: true });
+  h += strike(212, 505, 620, C.o, { in: 1.6 });
+  h += txt(220, 590, 'Deprecated', { size: 48, weight: 800, color: C.o, in: 1.9 });
+  h += txt(220, 650, 'still works · no new features', { size: 36, weight: 600, color: C.gr, in: 2.1 });
+  h += card(1000, 290, 760, 460, '', C.g, { in: 2.8, anim: 'pop' });
+  h += icon('check', 1060, 350, 72, { in: 3.0, anim: 'pop' });
+  h += txt(1060, 460, 'Quadlets', { size: 80, weight: 800, mono: true, color: C.g, in: 3.0 });
+  h += txt(1060, 590, 'The modern way', { size: 48, weight: 800, in: 3.3 });
+  h += txt(1060, 650, 'a declarative file · systemd does the rest', { size: 32, weight: 600, color: C.gr, in: 3.5 });
+  S['22_ch5_old-vs-new'] = { dur: 10, html: h };
+})();
+
+(function () {
+  const lines = [
+    ['<span class="o">[Unit]</span>', 1.0],
+    ['<span class="b">Description</span>=<span class="w">Nginx demo (rootless)</span>', 1.5],
+    ['', 0],
+    ['<span class="o">[Container]</span>', 2.4],
+    ['<span class="b">Image</span>=<span class="w">docker.io/library/nginx:alpine</span>', 2.9],
+    ['<span class="b">PublishPort</span>=<span class="w">8080:80</span>', 3.4],
+    ['', 0],
+    ['<span class="o">[Service]</span>', 4.3],
+    ['<span class="b">Restart</span>=<span class="w">always</span>', 4.8],
+    ['', 0],
+    ['<span class="o">[Install]</span>', 5.7],
+    ['<span class="b">WantedBy</span>=<span class="w">default.target</span>', 6.2]
+  ];
+  let h = label('05 · QUADLETS');
+  h += `<div class="card" style="left:300px;top:110px;width:1220px;height:880px;padding:0;overflow:hidden" data-in="0.2" data-anim="pop" data-dur="0.5">
+          <div style="height:62px;background:#121B33;display:flex;align-items:center;gap:12px;padding-left:24px">
+            <i style="width:16px;height:16px;border-radius:50%;background:#FF5F57;display:block"></i>
+            <i style="width:16px;height:16px;border-radius:50%;background:#FEBC2E;display:block"></i>
+            <i style="width:16px;height:16px;border-radius:50%;background:#28C840;display:block"></i>
+            <span style="font:700 28px 'JBM';color:#8A97B2;margin-left:22px">~/.config/containers/systemd/web.container</span>
+          </div></div>`;
+  lines.forEach(([s, t], i) => {
+    if (!s) return;
+    h += txt(360, 210 + i * 62, s, { size: 42, weight: 700, mono: true, color: C.gr, nowrap: true, in: t, anim: 'wipe', dur: 0.45 });
+  });
+  h += `<div class="abs" style="left:335px;top:${210 + 10 * 62 - 14}px;width:760px;height:${2 * 62 + 16}px;border:4px solid ${C.g};border-radius:14px;box-shadow:0 0 40px rgba(61,220,132,.45)" data-in="7.0" data-anim="pop" data-dur="0.5"></div>`;
+  h += txt(1555, 210 + 10 * 62 + 4, '← starts it<br>at boot', { size: 44, weight: 800, color: C.g, in: 7.4, anim: 'left', lh: 1.2 });
+  S['23_ch5_quadlet-file'] = { dur: 20, html: h };
+})();
+
+(function () {
+  let h = label('05 · QUADLETS') + title('From file to running service', { y: 100, size: 76 });
+  const X = [100, 750, 1400], W = 420, y = 360, H = 190;
+  h += node(X[0], y, W, H, 'web.container', 'the file you write', C.w, { in: 0.8, tsize: 42 });
+  h += node(X[1], y, W, H, 'web.service', 'generated by Quadlet', C.b, { in: 2.4, tsize: 42 });
+  h += node(X[2], y, W, H, 'container', 'running · rootless', C.g, { in: 4.0, tsize: 42, glow: true });
+  h += txt(X[0] + W, y + 30, 'daemon-reload', { size: 26, weight: 700, mono: true, color: C.b, w: 230, align: 'center', in: 1.8, anim: 'fade' });
+  h += txt(X[1] + W, y + 30, 'start web', { size: 28, weight: 700, mono: true, color: C.g, w: 230, align: 'center', in: 3.4, anim: 'fade' });
+  h += svg(arrow(X[0] + W + 15, y + H / 2, X[1] - 15, y + H / 2, { in: 1.6, color: C.b }) + arrow(X[1] + W + 15, y + H / 2, X[2] - 15, y + H / 2, { in: 3.2, color: C.g }));
+  h += codebox(300, 680, 1320, 100, `<span class="g">$</span>&nbsp;<span class="w">systemctl --user daemon-reload</span>`, { size: 40, in: 5.0, anim: 'wipe', dur: 0.8 });
+  h += codebox(300, 800, 1320, 100, `<span class="g">$</span>&nbsp;<span class="w">systemctl --user start web</span>`, { size: 40, in: 5.8, anim: 'wipe', dur: 0.8 });
+  S['24_ch5_file-to-service'] = { dur: 14, html: h };
+})();
+
+(function () {
+  let h = label('05 · QUADLETS') + title('One gotcha', { y: 100, size: 88 });
+  h += icon('cross', 160, 330, 72, { in: 1.0, anim: 'pop' });
+  h += codebox(270, 305, 1080, 120, '<span class="o">systemctl --user enable web</span>', { size: 50, in: 1.0, anim: 'left' });
+  h += txt(270, 450, 'Fails: the unit is generated, not installed.', { size: 42, weight: 700, color: C.o, in: 1.6 });
+  h += icon('check', 160, 600, 72, { in: 2.6, anim: 'pop' });
+  h += codebox(270, 575, 1080, 120, '<span class="o">[Install]</span>&nbsp;<span class="b">WantedBy</span>=<span class="w">default.target</span>', { size: 50, in: 2.6, anim: 'left', color: C.g });
+  h += txt(270, 720, 'Already in your file. That’s what starts it at boot.', { size: 42, weight: 700, color: C.g, in: 3.2 });
+  S['25_ch5_enable-gotcha'] = { dur: 10, html: h };
+})();
+
+S['26_ch5_linger'] = { dur: 10, html:
+  label('05 · QUADLETS') + title('Last step', { y: 100, size: 88 }) +
+  codebox(260, 300, 1400, 160, `<span class="g">$</span>&nbsp;<span class="w">loginctl enable-linger $USER</span>`, { size: 66, in: 0.8, anim: 'wipe', dur: 1.2, color: C.g }) +
+  icon('check', 260, 600, 72, { in: 2.4, anim: 'pop' }) +
+  txt(365, 600, 'Your user services start at boot', { size: 58, weight: 800, in: 2.4, anim: 'left' }) +
+  txt(365, 690, '— no login needed', { size: 50, weight: 700, color: C.gr, in: 2.9, anim: 'left' })
+};
+
+S['27_ch5_reboot'] = { dur: 6, html:
+  `<svg class="abs" style="left:900px;top:260px" width="120" height="120" viewBox="0 0 120 120" data-in="0" data-anim="spin" data-out="3.3"><circle cx="60" cy="60" r="48" stroke="#24324F" stroke-width="12" fill="none"/><path d="M60 12 A48 48 0 0 1 108 60" stroke="${C.g}" stroke-width="12" fill="none" stroke-linecap="round"/></svg>` +
+  txt(0, 440, 'rebooting<span data-in="0" data-anim="dots"></span>', { size: 110, weight: 800, mono: true, color: C.gr, w: 1920, align: 'center', in: 0.1, anim: 'fade', out: 3.3 }) +
+  icon('check', 900, 270, 120, { in: 3.7, anim: 'pop' }) +
+  txt(0, 440, 'back up', { size: 130, weight: 800, mono: true, color: C.g, w: 1920, align: 'center', in: 3.7, anim: 'pop' })
+};
+
+(function () {
+  let h = label('RECAP') + title('Quick recap', { y: 100, size: 96 });
+  const rows = [
+    ['Docker’s daemon runs as root', 'Rootless Podman takes that risk off the table', 1.5],
+    ['Permission denied?', 'SELinux → <span class="mono g">:Z</span> &nbsp;·&nbsp; UID mismatch → <span class="mono g">:U</span> or <span class="mono g">keep-id</span>', 7.0],
+    ['Quadlets + linger', 'Containers that survive a reboot, run by systemd', 13.0]
+  ];
+  rows.forEach(([a, b, t], i) => {
+    const y = 290 + i * 210;
+    h += num(160, y, i + 1, { in: t, anim: 'pop', s: 96 });
+    h += txt(300, y - 2, a, { size: 60, weight: 800, in: t, anim: 'left' });
+    h += txt(300, y + 78, b, { size: 42, weight: 600, color: C.gr, in: t + 0.3, anim: 'left' });
+  });
+  S['28_recap'] = { dur: 22, html: h };
+})();
+
+S['29_next-video'] = { dur: 12, html:
+  label('NEXT VIDEO') +
+  txt(0, 250, 'Up next', { size: 52, weight: 700, color: C.gr, w: 1920, align: 'center', in: 0.2 }) +
+  txt(0, 330, 'Full stack → Quadlets', { size: 120, weight: 900, ls: -2, w: 1920, align: 'center', in: 0.6 }) +
+  txt(0, 520, 'App + database + reverse proxy on ports 80 &amp; 443', { size: 52, weight: 600, color: C.gr, w: 1920, align: 'center', in: 1.4 }) +
+  chip(760, 640, 100, 'without root', C.o, { fill: true, w: 400, in: 2.2, anim: 'pop', size: 44 })
+};
+
+S['30_end-screen'] = { dur: 20, html:
+  txt(80, 60, '<span class="g">&gt;_</span> CodeOps HQ', { size: 52, weight: 800, mono: true, in: 0.2, anim: 'fade' }) +
+  txt(140, 210, 'Watch next', { size: 64, weight: 900, in: 0.5 }) +
+  bar(145, 300, 300, 8, C.g, { in: 0.8, dur: 0.6 }) +
+  txt(1250, 210, 'Subscribe', { size: 64, weight: 900, in: 0.9 }) +
+  bar(1255, 300, 280, 8, C.g, { in: 1.2, dur: 0.6 }) +
+  txt(1250, 330, 'Linux · DevOps · Containers', { size: 38, weight: 600, color: C.gr, in: 1.4 }) +
+  txt(0, 980, 'Thanks for watching', { size: 36, weight: 600, color: C.gr, w: 1920, align: 'center', in: 1.6, anim: 'fade' })
+};
+
+
+/* ---------- kit backgrounds ---------- */
+// Clean animated background (16 s seamless loop)
+S['BG_clean'] = { dur: 16, html: '' };
+// Background + rounded frame for screen recordings (16 s seamless loop).
+// Recording area: CSS 180,130 1560x877.5  ->  4K: x=360 y=260 w=3120 h=1755  |  1080p: x=180 y=130 w=1560 h=877
+S['BG_recording_frame'] = { dur: 16, html:
+  `<div class="abs" style="left:180px;top:130px;width:1560px;height:877.5px;border-radius:24px;background:#060A14;box-shadow:0 30px 90px rgba(0,0,0,.7), 0 0 0 3px #2A3A5E"></div>` };
+// Same frame with a small label (edit the text for each video)
+S['BG_recording_frame_labeled'] = { dur: 16, html: label('CODEOPS HQ') +
+  `<div class="abs" style="left:180px;top:130px;width:1560px;height:877.5px;border-radius:24px;background:#060A14;box-shadow:0 30px 90px rgba(0,0,0,.7), 0 0 0 3px #2A3A5E"></div>` };
+
+/* ---------- engine ---------- */
+const clamp = p => p < 0 ? 0 : p > 1 ? 1 : p;
+const easeOut = p => 1 - Math.pow(1 - clamp(p), 3);
+const easeBack = p => { p = clamp(p); const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+let EL = [];
+function loadScene(name) {
+  document.getElementById('scene').innerHTML = S[name].html;
+  EL = Array.from(document.querySelectorAll('#scene [data-in]'));
+  EL.forEach(e => { if (e.dataset.anim === 'draw') e._L = e.getTotalLength(); if (e.dataset.anim === 'dots') e._base = ''; });
+  return S[name].dur;
+}
+function render(t) {
+  // Seamless: the background repeats exactly every 16 s (grid 60px period at 7.5/3.75 px/s; glow period 16 s)
+  document.getElementById('grid').style.transform = `translate(${(t * 7.5) % 60}px, ${(t * 3.75) % 60}px)`;
+  document.getElementById('glow').style.transform = `translate(${Math.sin(2 * Math.PI * t / 16) * 40}px, ${Math.cos(2 * Math.PI * t / 16) * 30}px)`;
+  for (const e of EL) {
+    const tin = +e.dataset.in, d = +(e.dataset.dur || 0.6), a = e.dataset.anim;
+    const raw = (t - tin) / d;
+    const out = e.dataset.out !== undefined ? 1 - easeOut((t - +e.dataset.out) / 0.35) : 1;
+    if (a === 'draw') {
+      const L = e._L; e.style.strokeDasharray = `${L} ${L}`; e.style.strokeDashoffset = L * (1 - easeOut(raw));
+      e.style.opacity = (t >= tin ? 1 : 0) * out; continue;
+    }
+    if (a === 'blink') { e.style.opacity = t < tin ? 0 : (Math.floor((t - tin) * 2) % 2 === 0 ? 1 : 0); continue; }
+    if (a === 'dots') { e.textContent = '.'.repeat(1 + Math.floor(t * 3) % 3).padEnd(3, ' '); continue; }
+    if (a === 'spin') { e.style.transform = `rotate(${t * 300}deg)`; e.style.opacity = (t >= tin ? 1 : 0) * out; continue; }
+    const p = easeOut(raw);
+    let op = p, tr = '';
+    if (a === 'up') tr = `translateY(${(1 - p) * 36}px)`;
+    else if (a === 'left') tr = `translateX(${-(1 - p) * 50}px)`;
+    else if (a === 'pop') { const q = easeBack(raw); tr = `scale(${0.82 + 0.18 * q})`; }
+    else if (a === 'grow') { tr = `scaleX(${p})`; op = t >= tin ? 1 : 0; }
+    else if (a === 'wipe') { const q = clamp(raw); e.style.clipPath = `inset(-20px ${(1 - q) * 100}% -20px -20px)`; op = t >= tin ? 1 : 0; }
+    e.style.opacity = op * out;
+    if (tr) e.style.transform = tr;
+  }
+}
+window.SCENES = Object.keys(S);
+</script>
+</body>
+</html>

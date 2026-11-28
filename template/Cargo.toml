@@ -1,0 +1,23 @@
+[package]
+name = "codeops-motion"
+version = "0.1.0"
+edition = "2024"
+description = "CodeOps HQ motion graphics: scenes rendered to MP4/PNG with tiny-skia + ffmpeg (no browser)"
+publish = false
+
+[[bin]]
+name = "motion"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+rayon = "1"
+rustybuzz = "0.20"
+tiny-skia = "0.12"
+woff2-patched = "0.4"
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4

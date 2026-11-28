@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: 'JBM'; src: url('jetbrains-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(ellipse 1500px 1050px at 50% 45%, #13213F 0%, #0B1428 48%, #060A14 100%); }
+  #gridwrap { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: radial-gradient(ellipse at 50% 48%, black 12%, transparent 72%); }
+  #grid { position: absolute; left: -120px; top: -120px; width: 2160px; height: 1320px;
+    background-image: linear-gradient(rgba(61,220,132,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(61,220,132,0.07) 1px, transparent 1px);
+    background-size: 60px 60px; }
+  #glowbg { position: absolute; width: 1200px; height: 1200px; left: 360px; top: -100px; background: radial-gradient(circle, rgba(61,220,132,0.10) 0%, transparent 60%); }
+  #halo { position: absolute; width: 1300px; height: 1000px; left: 310px; top: -30px; opacity: 0;
+    background: radial-gradient(ellipse, rgba(51,226,252,0.12) 0%, rgba(61,220,132,0.06) 35%, transparent 65%); }
+  /* search bar */
+  #bar { position: absolute; top: 480px; height: 120px; border-radius: 60px; background: rgba(8,13,26,0.94);
+    border: 3px solid #2A3A5E; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(61,220,132,.08); overflow: hidden; opacity: 0; }
+  #q { position: absolute; left: 58px; top: 0; height: 114px; display: flex; align-items: center; white-space: pre;
+    font: 700 54px 'JBM'; color: #F4F7FB; letter-spacing: 1px; }
+  #caret { display: inline-block; width: 4px; height: 58px; background: #3DDC84; margin-left: 6px; box-shadow: 0 0 10px #3DDC84; }
+  /* search icon */
+  #lens { position: absolute; width: 120px; height: 120px; left: 900px; top: 480px; overflow: visible; filter: drop-shadow(0 0 10px rgba(61,220,132,.8)) drop-shadow(0 0 24px rgba(61,220,132,.45)); }
+  #dot { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #3DDC84; left: 952px; top: 498px; opacity: 0;
+    box-shadow: 0 0 14px #3DDC84, 0 0 34px rgba(61,220,132,.7); }
+  /* reveal disc / ring */
+  #disc { position: absolute; border-radius: 50%; border-style: solid; border-color: #3DDC84; opacity: 0;
+    box-shadow: 0 0 40px rgba(61,220,132,.65), inset 0 0 30px rgba(61,220,132,.35); }
+  .pt { position: absolute; left: 0; top: 0; opacity: 0; }
+  .pt.d { width: 10px; height: 10px; border-radius: 50%; }
+  .pt.s { width: 10px; height: 10px; border-radius: 2px; }
+  .pt.x { width: 18px; height: 18px; }
+  .pt.x::before, .pt.x::after { content: ''; position: absolute; left: 7px; top: 0; width: 4px; height: 18px; background: currentColor; border-radius: 2px; }
+  .pt.x::before { transform: rotate(45deg); } .pt.x::after { transform: rotate(-45deg); }
+  /* logo + tagline */
+  #logo { position: absolute; left: 606.9px; top: 158.1px; width: 692.9px; height: 631.1px; transform-origin: 353.1px 306.9px; opacity: 0; }
+  #logo img { width: 100%; height: 100%; display: block; }
+  #tag { position: absolute; left: 0; width: 1920px; top: 755px; text-align: center; font: 700 42px 'JBM'; color: #8A97B2; letter-spacing: 2px; white-space: pre; opacity: 0; }
+  #tag .g { color: #3DDC84; }
+  #tcaret { display: inline-block; width: 22px; height: 44px; background: #3DDC84; vertical-align: -8px; margin-left: 6px; }
+  #black { position: absolute; inset: 0; background: #000; }
+</style></head>
+<body>
+<div id="stage">
+  <div id="bg"></div><div id="gridwrap"><div id="grid"></div></div><div id="glowbg"></div><div id="halo"></div>
+  <div id="group">
+    <div id="bar"><div id="q"><span id="qtext"></span><span id="caret"></span></div></div>
+    <div id="dot"></div>
+    <svg id="lens" viewBox="0 0 120 120">
+      <circle id="ringp" cx="52" cy="52" r="27" fill="none" stroke="#3DDC84" stroke-width="9" stroke-linecap="round" transform="rotate(-90 52 52)"/>
+      <line id="handle" x1="72" y1="72" x2="94" y2="94" stroke="#3DDC84" stroke-width="10" stroke-linecap="round"/>
+    </svg>
+    <div id="disc"></div>
+    <div id="parts"></div>
+    <div id="logo"><img src="M_full.png"></div>
+    <div id="tag"><span class="g">&gt; </span><span id="tagtext"></span><span id="tcaret"></span></div>
+  </div>
+  <div id="black"></div>
+</div>
+<script>
+const QUERY = 'CodeOps HQ';
+const TAG = 'Programming, Linux and DevOps';
+const DUR = 7.5;
+// Exit (fade to black) start. Rendering the extendable pieces sets this to 1e6 so the hold can loop forever.
+if (window.EXIT_AT === undefined) window.EXIT_AT = DUR - 0.55;
+const clamp = p => p < 0 ? 0 : p > 1 ? 1 : p;
+const easeOut = p => 1 - Math.pow(1 - clamp(p), 3);
+const easeIn = p => Math.pow(clamp(p), 3);
+const easeInOut = p => { p = clamp(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+const easeBack = p => { p = clamp(p); const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+const $ = id => document.getElementById(id);
+
+// deterministic particles: burst A around the search icon (click), burst B from the reveal ring
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const COLORS = ['#3DDC84', '#33E2FC', '#3DDC84', '#F4F7FB'];
+const P = [];
+function mk(kind, cls, n, t0, r0, r1, life, size) {
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement('div'); el.className = 'pt ' + cls[Math.floor(rnd() * cls.length)];
+    const col = COLORS[Math.floor(rnd() * COLORS.length)];
+    el.style.background = el.classList.contains('x') ? 'transparent' : col; el.style.color = col;
+    el.style.boxShadow = el.classList.contains('x') ? 'none' : `0 0 10px ${col}`;
+    $('parts').appendChild(el);
+    P.push({ el, kind, a: (i / n) * Math.PI * 2 + (rnd() - 0.5) * 0.5, r0: r0 * (0.8 + 0.4 * rnd()), r1: r1 * (0.7 + 0.6 * rnd()),
+             t0: t0 + rnd() * 0.06, life: life * (0.8 + 0.4 * rnd()), s: size * (0.6 + 0.8 * rnd()), spin: (rnd() - 0.5) * 360 });
+  }
+}
+mk('A', ['d', 'd', 's'], 12, 2.70, 46, 150, 0.75, 1.0);
+mk('B', ['d', 'd', 's', 'x'], 26, 4.25, 170, 560, 1.15, 1.2);
+
+function setAlpha(on) {
+  for (const id of ['bg', 'gridwrap', 'glowbg', 'black']) $(id).style.display = on ? 'none' : 'block';
+  document.documentElement.style.background = on ? 'transparent' : '#000';
+  document.body.style.background = on ? 'transparent' : '#000';
+}
+
+function render(t) {
+  $('grid').style.transform = `translate(${(t * 7.5) % 60}px, ${(t * 3.75) % 60}px)`;
+  $('glowbg').style.transform = `translate(${Math.sin(2 * Math.PI * t / 16) * 40}px, ${Math.cos(2 * Math.PI * t / 16) * 30}px)`;
+  $('black').style.opacity = Math.max(1 - easeOut(seg(t, 0, 0.35)), easeInOut(seg(t, window.EXIT_AT + 0.10, window.EXIT_AT + 0.55)));
+
+  // ---- search icon position (x of lens centre) ----
+  const ex = easeInOut(seg(t, 1.15, 1.75));          // bar expands, icon slides right
+  const cm = easeInOut(seg(t, 3.60, 3.95));          // icon returns to centre
+  let X = lerp(960, 1350, ex); X = lerp(X, 960, cm);
+  // click squash
+  const press = seg(t, 2.55, 2.66), rel = seg(t, 2.66, 2.95);
+  let ls = t < 2.55 ? 1 : (t < 2.66 ? 1 - 0.18 * easeOut(press) : 0.82 + 0.18 * easeBack(rel));
+  // morph into the disc 3.95-4.15: lens fades as disc takes over
+  const mo = seg(t, 3.95, 4.12);
+  ls *= 1 + 0.25 * mo;
+  $('lens').style.left = (X - 60) + 'px';
+  $('lens').style.transform = `scale(${ls})`;
+  $('lens').style.opacity = t < 0.55 ? 0 : 1 - mo;
+  // ring draws 0.55-0.95, handle 0.95-1.15
+  const C = 2 * Math.PI * 27, rd = easeInOut(seg(t, 0.55, 0.95));
+  $('ringp').style.strokeDasharray = `${C * rd} ${C}`;
+  const hd = easeOut(seg(t, 0.95, 1.15));
+  $('handle').setAttribute('x2', 72 + 22 * hd); $('handle').setAttribute('y2', 72 + 22 * hd);
+  $('handle').style.opacity = t < 0.95 ? 0 : 1;
+  // the glowing dot (0.15-0.6), sits where the ring starts drawing
+  const dIn = easeOut(seg(t, 0.15, 0.35)), dOut = seg(t, 0.55, 0.70);
+  $('dot').style.opacity = dIn * (1 - dOut);
+  $('dot').style.transform = `scale(${0.6 + 0.4 * dIn + 0.15 * Math.sin(t * 18) * (1 - dOut)})`;
+
+  // ---- search bar ----
+  const co = easeInOut(seg(t, 3.25, 3.65));          // collapse
+  const W = lerp(lerp(120, 900, ex), 120, co);
+  const right = X + 60;
+  $('bar').style.left = (right - W) + 'px'; $('bar').style.width = W + 'px';
+  $('bar').style.opacity = t < 1.15 ? 0 : (1 - seg(t, 3.62, 3.80));
+  // typing 1.85-2.50, caret visible from 1.7
+  const n = Math.round(clamp((t - 1.85) / 0.65) * QUERY.length);
+  $('qtext').textContent = QUERY.slice(0, n);
+  $('caret').style.opacity = t < 1.70 ? 0 : (t < 2.5 ? 1 : (Math.floor((t - 2.5) * 3) % 2 === 0 ? 1 : 0));
+  $('q').style.opacity = 1 - seg(t, 3.25, 3.45);
+
+  // ---- reveal disc -> ring ----
+  const g1 = easeOut(seg(t, 3.98, 4.25));            // filled disc grows
+  const g2 = easeOut(seg(t, 4.25, 4.60));            // hollows into a thick ring
+  const g3 = easeOut(seg(t, 4.60, 5.20));            // ring expands, thins, fades
+  let D = lerp(70, 300, g1); D = lerp(D, 430, g2); D = lerp(D, 640, g3);
+  let B = D / 2; B = lerp(B, 34, g2); B = lerp(B, 3, g3);
+  $('disc').style.width = D + 'px'; $('disc').style.height = D + 'px';
+  $('disc').style.left = (960 - D / 2) + 'px'; $('disc').style.top = (540 - D / 2) + 'px';
+  $('disc').style.borderWidth = B + 'px';
+  $('disc').style.opacity = t < 3.98 ? 0 : (1 - g3);
+
+  // ---- particles ----
+  for (const p of P) {
+    const cx = p.kind === 'A' ? 1350 : 960, cy = 540;
+    const q = (t - p.t0) / p.life;
+    if (q < 0 || q > 1) { p.el.style.opacity = 0; continue; }
+    const r = lerp(p.r0, p.r1, easeOut(q));
+    p.el.style.opacity = (1 - easeIn(q)) * (q < 0.08 ? q / 0.08 : 1);
+    p.el.style.transform = `translate(${cx + Math.cos(p.a) * r - 5}px, ${cy + Math.sin(p.a) * r - 5}px) scale(${p.s * (1 - 0.4 * q)}) rotate(${p.spin * q}deg)`;
+  }
+
+  // ---- logo: appears inside the ring, grows and settles ----
+  const lo = easeOut(seg(t, 4.25, 4.55)), lg = easeInOut(seg(t, 4.45, 5.35));
+  const lsc = lerp(0.30, 0.52, lo) + (1 - 0.52) * lg;
+  const ly = lerp(75, 0, lg);                         // centre drifts from 540 up to 465
+  $('logo').style.opacity = t < 4.25 ? 0 : lo;
+  $('logo').style.transform = `translateY(${ly}px) scale(${lsc})`;
+  $('halo').style.opacity = easeOut(seg(t, 4.3, 5.2)) * (0.85 + 0.15 * Math.sin(2 * Math.PI * t / 4))   /* 4 s period: loops cleanly inside the 16 s hold */;
+
+  // ---- tagline ----
+  const m = Math.round(clamp((t - 5.35) / 0.85) * TAG.length);
+  $('tagtext').textContent = TAG.slice(0, m);
+  $('tag').style.opacity = t < 5.3 ? 0 : 1;
+  $('tcaret').style.opacity = t < 5.3 ? 0 : (t < 6.2 ? 1 : (Math.floor((t - 6.2) * 2) % 2 === 0 ? 1 : 0)   /* 1 s blink */);
+
+  // ---- exit ----
+  const xo = easeInOut(seg(t, window.EXIT_AT, window.EXIT_AT + 0.5));
+  $('group').style.transformOrigin = '960px 470px';
+  $('group').style.transform = `scale(${1 + 0.03 * xo})`;
+  $('group').style.opacity = 1 - xo;
+}
+render(0);
+</script>
+</body></html>

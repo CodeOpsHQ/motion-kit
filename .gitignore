@@ -1,0 +1,10 @@
+# build output
+template/target/
+template/out*/
+template/stills/
+template/node_modules/
+# large videos (rendered output and the old Chrome reference renders) stay on disk, untracked
+template/reference/
+*.mp4
+*.part.mp4
+__pycache__/
