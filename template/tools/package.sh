@@ -30,11 +30,14 @@ cat > "$work/$name/README.md" <<EOF
 # motion $version ($target)
 
 Renders CodeOps HQ motion graphics from scene files (YAML, TOML or RON) to video, PNG frames or
-stills. Fonts and two H.264 encoders (x264, OpenH264) are built in; ffmpeg is used if installed.
+stills, makes the channel intro and frames screen recordings. Fonts, the logo, the intro sounds,
+two H.264 encoders (x264, OpenH264) and an H.264 decoder are built in; ffmpeg is used if installed.
 
     $exe --help                         full manual with examples
     $exe render video.yaml out          every scene -> out/<scene>.mp4
     $exe watch video.yaml 05_ --at 6    live PNG preview while you edit
+    $exe intro 12.5 --sound lofi        the channel intro with sound
+    $exe frame rec.mp4 framed.mp4       a screen recording in the branded frame
 
 Put \`$exe\` somewhere on your PATH, or use the install scripts:
 https://github.com/CodeOpsHQ/motion-kit#install

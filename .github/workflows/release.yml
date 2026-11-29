@@ -237,7 +237,9 @@ jobs:
           [ "$(grep -c . SHA256SUMS)" -eq 9 ] || { echo "::error::expected 9 archives"; exit 1; }
       - name: release notes
         run: |
-          cat > notes.md <<EOF
+          # what's new in this version (docs/releases/<tag>.md), then the standard part
+          if [ -f "docs/releases/${VERSION}.md" ]; then cat "docs/releases/${VERSION}.md"; echo; fi > notes.md
+          cat >> notes.md <<EOF
           ## Install
 
           **Linux / macOS**
@@ -264,7 +266,7 @@ jobs:
           | Windows x86_64 | \`motion-${VERSION}-x86_64-pc-windows-gnu.zip\` |
           | Windows ARM64 | \`motion-${VERSION}-aarch64-pc-windows-gnullvm.zip\` |
 
-          Each archive holds the single \`motion\` binary (fonts and the x264 + OpenH264 encoders built in), a README and the license texts.
+          Each archive holds the single \`motion\` binary (fonts, logo, intro sounds and the x264 + OpenH264 encoders built in), a README and the license texts.
 
           ## License
 

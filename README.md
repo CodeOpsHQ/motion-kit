@@ -85,7 +85,7 @@ The scripts detect your system, download the right build from the
 install it for your user. No administrator rights are needed. Then:
 
 ```bash
-motion --version        # motion 0.1.0 (built-in encoders: x264, openh264)
+motion --version        # motion 0.2.0 (built-in encoders: x264, openh264)
 ```
 
 Options: pin a version, choose the folder, or remove motion again:
