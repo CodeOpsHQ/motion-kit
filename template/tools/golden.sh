@@ -19,12 +19,13 @@ render)
   n=$(wc -l < "$out/jobs.txt")
   echo "rendering $n stills into $out ..."
   # each line is "<file> <scene> <t> <dir>": motion still renders it, renamed to <scene>@<t>.png
+  # shellcheck disable=SC2016 # the inner script expands its own positional parameters
   xargs -P "$jobs" -L 1 sh -c '
     tmp="$4/tmp_$2_$3"
     "$0" still "$1" "$tmp" "$2" --at "$3" --scale "${SCALE:-1}" -j 1 >/dev/null &&
     mv "$tmp/$2.png" "$4/$2@$3.png" && rm -rf "$tmp"' "$bin" < "$out/jobs.txt" 2>/dev/null ||
     { echo "some stills failed"; exit 1; }
-  echo "done: $(ls "$out" | grep -c '\.png$') stills"
+  echo "done: $(find "$out" -maxdepth 1 -name '*.png' | wc -l) stills"
   ;;
 compare)
   a="$2"; b="$3"; total=0; diff=0
