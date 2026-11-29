@@ -5,6 +5,7 @@ use super::model::*;
 use crate::helpers::{self as h, Icon as HIcon, O, o};
 use crate::paint::Rgba;
 use crate::scene::{Els, Scene};
+use crate::background::{Base, BgOpts};
 use std::path::Path;
 
 /// A loaded scene file: settings + scenes ready to render.
@@ -14,10 +15,10 @@ pub struct Loaded {
     pub height: u32,
     pub fps: u32,
     pub scenes: Vec<Scene>,
-    pub file: SceneFile,
+    pub bg: BgOpts,
 }
 
-pub fn build(file: SceneFile, _dir: &Path) -> Result<Loaded, String> {
+pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
     let (width, height) = match &file.size {
         None => (1920, 1080),
         Some(s) => parse_size(s)?,
@@ -26,7 +27,12 @@ pub fn build(file: SceneFile, _dir: &Path) -> Result<Loaded, String> {
     if !(1..=240).contains(&fps) {
         return Err(format!("fps: {fps} is out of range (1–240)"));
     }
-    let palette = Palette::new(&crate::theme::Theme::default(), &file.colors)?;
+    let (palette, theme) = Palette::new(&file.colors)?;
+    crate::theme::set_theme(theme);
+    crate::theme::set_canvas(width as f32, height as f32);
+    let fonts = custom_fonts(file.fonts.as_ref(), dir)?;
+    crate::fonts::configure(&fonts).map_err(|e| format!("{e:#}"))?;
+    let bg = background(file.background.as_ref(), &palette, &file.vars, width, height)?;
     let mut scenes = vec![];
     let mut seen = std::collections::HashSet::new();
     for sd in &file.scenes {
@@ -60,7 +66,7 @@ pub fn build(file: SceneFile, _dir: &Path) -> Result<Loaded, String> {
     if scenes.is_empty() {
         return Err("the file has no scenes".into());
     }
-    Ok(Loaded { width, height, fps, scenes, file })
+    Ok(Loaded { width, height, fps, scenes, bg })
 }
 
 fn parse_size(s: &str) -> Result<(u32, u32), String> {
@@ -209,7 +215,7 @@ impl Cx<'_> {
                     opt = opt.glow();
                 }
                 let opt = self.anim(opt, &nd.tin, nd.anim, &nd.dur, &nd.out)?;
-                let color = self.oc("color", &nd.color)?.unwrap_or(crate::theme::c::LINE);
+                let color = self.oc("color", &nd.color)?.unwrap_or(crate::theme::theme().line);
                 let (x, y, w, hh) = (self.n("x", &nd.x)?, self.n("y", &nd.y)?, self.n("w", &nd.w)?, self.n("h", &nd.h)?);
                 h::node(x, y, w, hh, &nd.title, nd.sub.as_deref().unwrap_or(""), color, opt)
             }
@@ -219,7 +225,7 @@ impl Cx<'_> {
                     opt = opt.bg(c);
                 }
                 let opt = self.anim(opt, &cd.tin, cd.anim, &cd.dur, &cd.out)?;
-                let color = self.oc("color", &cd.color)?.unwrap_or(crate::theme::c::LINE);
+                let color = self.oc("color", &cd.color)?.unwrap_or(crate::theme::theme().line);
                 h::card(self.n("x", &cd.x)?, self.n("y", &cd.y)?, self.n("w", &cd.w)?, self.n("h", &cd.h)?, color, opt)
             }
             Element::Chip(cp) => {
@@ -234,7 +240,7 @@ impl Cx<'_> {
                     opt = opt.size(v);
                 }
                 let opt = self.anim(opt, &cp.tin, cp.anim, &cp.dur, &cp.out)?;
-                let color = self.oc("color", &cp.color)?.unwrap_or(crate::theme::c::G);
+                let color = self.oc("color", &cp.color)?.unwrap_or(crate::theme::theme().g);
                 h::chip(self.n("x", &cp.x)?, self.n("y", &cp.y)?, self.n("h", &cp.h)?, &cp.text, color, opt)
             }
             Element::Codebox(cb) => {
@@ -363,4 +369,74 @@ impl Cx<'_> {
 
 fn weight(v: f32) -> R<u16> {
     if (100.0..=1000.0).contains(&v) && v.fract() == 0.0 { Ok(v as u16) } else { Err(format!("field weight: {v} is not a font weight (100–1000)")) }
+}
+
+fn custom_fonts(def: Option<&FontsDef>, dir: &Path) -> R<crate::fonts::Custom> {
+    use crate::fonts::CustomFamily;
+    let fam = |f: &Option<FontFamilyDef>, which: &str| -> R<Option<CustomFamily>> {
+        let path = |p: &str| -> R<std::path::PathBuf> {
+            let full = dir.join(p);
+            if full.is_file() { Ok(full) } else { Err(format!("fonts.{which}: font file {} not found", full.display())) }
+        };
+        Ok(match f {
+            None => None,
+            Some(FontFamilyDef::Variable(p)) => Some(CustomFamily::Variable(path(p)?)),
+            Some(FontFamilyDef::Weights(m)) => {
+                if m.is_empty() {
+                    return Err(format!("fonts.{which}: give at least one weight: file"));
+                }
+                Some(CustomFamily::Weights(m.iter().map(|(w, p)| Ok((w.0, path(p)?))).collect::<R<_>>()?))
+            }
+        })
+    };
+    let Some(d) = def else { return Ok(Default::default()) };
+    Ok(crate::fonts::Custom { sans: fam(&d.sans, "sans")?, mono: fam(&d.mono, "mono")? })
+}
+
+fn background(def: Option<&BackgroundDef>, pal: &Palette, vars: &indexmap::IndexMap<String, Num>, w: u32, h: u32) -> R<BgOpts> {
+    let mut o = BgOpts::default();
+    let Some(d) = def else { return Ok(o) };
+    let env = Env::new(vars, None, w as f64, h as f64);
+    let rgb = |c: Rgba| [c.r as f32, c.g as f32, c.b as f32];
+    let color = |field: &str, s: &str| pal.parse(s).map_err(|e| format!("background.{field}: {e}"));
+    let num = |field: &str, n: &Num| env.eval(n).map(|v| v as f32).map_err(|e| format!("background.{field}: {e}"));
+    if let Some(b) = &d.base {
+        o.base = match b {
+            BaseDef::Named(s) if s == "default" => Base::Gradient(crate::background::default_stops()),
+            BaseDef::Named(s) if s == "none" || s == "transparent" => Base::None,
+            BaseDef::Named(s) => Base::Solid(rgb(color("base", s)?)),
+            BaseDef::Stops(v) => {
+                if v.len() < 2 {
+                    return Err("background.base: a gradient needs at least 2 colors".into());
+                }
+                let cols: Vec<[f32; 3]> = v.iter().map(|s| color("base", s).map(rgb)).collect::<R<_>>()?;
+                // 3 colors use the default stop positions (0, 48%, 100%), others are spread evenly
+                let n = cols.len();
+                let pos = |i: usize| if n == 3 { [0.0, 0.48, 1.0][i] } else { i as f32 / (n - 1) as f32 };
+                Base::Gradient(cols.into_iter().enumerate().map(|(i, c)| (pos(i), c)).collect())
+            }
+        };
+    }
+    let g = crate::theme::theme().g;
+    match &d.grid {
+        None => {}
+        Some(Toggle::On(false)) => o.grid = None,
+        Some(Toggle::On(true)) => {}
+        Some(Toggle::With(gd)) => {
+            let c = gd.color.as_deref().map(|s| color("grid.color", s)).transpose()?.unwrap_or(g);
+            let a = gd.opacity.as_ref().map(|n| num("grid.opacity", n)).transpose()?.unwrap_or(0.06);
+            o.grid = Some((c, a.clamp(0.0, 1.0)));
+        }
+    }
+    match &d.glow {
+        None => {}
+        Some(Toggle::On(false)) => o.glow = None,
+        Some(Toggle::On(true)) => {}
+        Some(Toggle::With(gd)) => {
+            let c = gd.color.as_deref().map(|s| color("glow.color", s)).transpose()?.unwrap_or(g);
+            let a = gd.opacity.as_ref().map(|n| num("glow.opacity", n)).transpose()?.unwrap_or(0.12);
+            o.glow = Some((c, a.clamp(0.0, 1.0)));
+        }
+    }
+    Ok(o)
 }

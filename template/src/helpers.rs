@@ -5,7 +5,7 @@ use crate::fonts::Family;
 use crate::paint::*;
 use crate::scene::*;
 use crate::text::{Flow, Layout, TStyle, glyph_paths, layout, parse};
-use crate::theme::c;
+use crate::theme::{canvas, theme};
 use std::fmt::Display;
 use tiny_skia::{PathBuilder, Transform};
 
@@ -240,10 +240,10 @@ fn boxp(r: R, radius: f32, bg: Option<Rgba>, border: Option<(f32, Rgba)>, dashed
 pub fn txt(x: impl N, y: impl N, s: &str, o: O) -> Els {
     let (x, y) = (x.f(), y.f());
     let fam = if o.mono { Family::Mono } else { Family::Inter };
-    let mut st = TStyle::new(fam, o.weight.unwrap_or(700), o.size.unwrap_or(48.0), o.color.unwrap_or(c::W));
+    let mut st = TStyle::new(fam, o.weight.unwrap_or(700), o.size.unwrap_or(48.0), o.color.unwrap_or(theme().w));
     st.ls = o.ls.unwrap_or(0.0);
     st.lh = Some(o.lh.unwrap_or(1.15));
-    let flow = || Flow { width: o.w, avail: 1920.0 - x, nowrap: o.nowrap, center: o.center };
+    let flow = || Flow { width: o.w, avail: canvas().0 - x, nowrap: o.nowrap, center: o.center };
     let a = o.a();
     // `<span data-anim="dots"></span>`: cycle ".", "..", "..." three times per second
     const DOTS: &str = "data-anim=\"dots\"></span>";
@@ -276,9 +276,9 @@ pub fn txt(x: impl N, y: impl N, s: &str, o: O) -> Els {
 
 /// Top-left section label, e.g. `03 · FIXING THE FRICTION`.
 pub fn label(s: &str) -> Els {
-    let mut st = TStyle::new(Family::Mono, 700, 26.0, c::G);
+    let mut st = TStyle::new(Family::Mono, 700, 26.0, theme().g);
     st.ls = 3.0;
-    let l = lay(s, st, Flow { width: None, avail: 1840.0, nowrap: false, center: false });
+    let l = lay(s, st, Flow { width: None, avail: canvas().0 - 80.0, nowrap: false, center: false });
     El::new(vec![plain(&l, 80.0, 52.0)], R::new(80.0, 52.0, l.w, l.h)).into()
 }
 
@@ -303,8 +303,8 @@ pub fn node(x: impl N, y: impl N, w: impl N, h: impl N, t: &str, s: &str, color:
     let mut prims = vec![boxp(R::new(x, y, w, h), 20.0, Some(rgba(10, 16, 32, 0.92)), Some((3.0, color)), o.dashed, shadows)];
     let (cx, cy, cw, ch) = (x + 19.0, y + 13.0, w - 38.0, h - 26.0);
     let flow = || Flow { width: None, avail: cw, nowrap: false, center: true };
-    let tl = lay(t, TStyle::new(Family::Mono, 800, o.tsize.unwrap_or(40.0), o.tcolor.unwrap_or(c::W)), flow());
-    let sl = (!s.is_empty()).then(|| lay(s, TStyle::new(Family::Inter, 600, o.ssize.unwrap_or(26.0), c::GR), flow()));
+    let tl = lay(t, TStyle::new(Family::Mono, 800, o.tsize.unwrap_or(40.0), o.tcolor.unwrap_or(theme().w)), flow());
+    let sl = (!s.is_empty()).then(|| lay(s, TStyle::new(Family::Inter, 600, o.ssize.unwrap_or(26.0), theme().gr), flow()));
     let total = tl.h + sl.as_ref().map_or(0.0, |l| 8.0 + l.h);
     let top = cy + (ch - total) / 2.0;
     prims.push(plain(&tl, cx + (cw - tl.w) / 2.0, top));
@@ -328,7 +328,7 @@ pub fn chip(x: impl N, y: impl N, h: impl N, s: &str, color: Rgba, o: O) -> Els 
     let (x, y, h) = (x.f(), y.f(), h.f());
     let mut st = TStyle::new(Family::Mono, 800, o.size.unwrap_or(30.0), if o.fill { hex(0x06120C) } else { color });
     st.ls = 1.0;
-    let l = lay(s, st, Flow { width: None, avail: 1920.0 - x, nowrap: false, center: true });
+    let l = lay(s, st, Flow { width: None, avail: canvas().0 - x, nowrap: false, center: true });
     let bw = if o.fill { 0.0 } else { 3.0 };
     let w = o.w.unwrap_or(l.w + 52.0 + 2.0 * bw);
     let (bg, border) = if o.fill { (color, None) } else { (rgba(6, 10, 20, 0.85), Some((bw, color))) };
@@ -382,7 +382,7 @@ fn flex_items(markup: &str) -> Vec<&str> {
 /// is a separate flex item, vertically centered on its own.
 pub fn codebox(x: impl N, y: impl N, w: impl N, h: impl N, inner: &str, o: O) -> Els {
     let (x, y, w, h) = (x.f(), y.f(), w.f(), h.f());
-    let st = TStyle::new(Family::Mono, 700, o.size.unwrap_or(48.0), c::W);
+    let st = TStyle::new(Family::Mono, 700, o.size.unwrap_or(48.0), theme().w);
     let flow = || Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false };
     let items: Vec<Layout> = flex_items(inner)
         .into_iter()
@@ -401,7 +401,7 @@ pub fn codebox(x: impl N, y: impl N, w: impl N, h: impl N, inner: &str, o: O) ->
     let cw = w - 6.0 - 72.0;
     let mut tx = if o.center { x + 39.0 + (cw - total) / 2.0 } else { x + 39.0 };
     let r = R::new(x, y, w, h);
-    let border = (3.0, o.color.unwrap_or(c::LINE));
+    let border = (3.0, o.color.unwrap_or(theme().line));
     let mut prims = vec![boxp(r, 18.0, Some(rgba(6, 10, 20, 0.95)), Some(border), false, vec![])];
     for l in &items {
         prims.push(plain(l, tx, y + 3.0 + (h - 6.0 - l.h) / 2.0));
@@ -427,7 +427,7 @@ pub fn icon(kind: Icon, x: impl N, y: impl N, s: impl N, o: O) -> Els {
     let dark = hex(0x1A0B02);
     let prims: Vec<Prim> = match kind {
         Icon::Check => vec![
-            fill(circle(24.0, 24.0, 22.0), c::G),
+            fill(circle(24.0, 24.0, 22.0), theme().g),
             stroke(polyline(&[(13.0, 25.0), (20.5, 32.5), (35.0, 16.5)], false), hex(0x06120C), 5.5),
         ],
         Icon::Cross => {
@@ -436,12 +436,12 @@ pub fn icon(kind: Icon, x: impl N, y: impl N, s: impl N, o: O) -> Els {
             pb.line_to(32.0, 32.0);
             pb.move_to(32.0, 16.0);
             pb.line_to(16.0, 32.0);
-            vec![fill(circle(24.0, 24.0, 22.0), c::O), stroke(pb.finish(), dark, 5.5)]
+            vec![fill(circle(24.0, 24.0, 22.0), theme().o), stroke(pb.finish(), dark, 5.5)]
         }
         Icon::Warn => {
             let tri = polyline(&[(24.0, 4.0), (46.0, 43.0), (2.0, 43.0)], true);
             vec![
-                fill(tri.clone(), c::O),
+                fill(tri.clone(), theme().o),
                 stroke(tri, dark, 2.0),
                 fill(rrect(R::new(21.5, 16.0, 5.0, 15.0), [2.0; 4]), dark),
                 fill(circle(24.0, 36.5, 3.0), dark),
@@ -458,7 +458,7 @@ pub fn icon(kind: Icon, x: impl N, y: impl N, s: impl N, o: O) -> Els {
 pub fn num(x: impl N, y: impl N, n: impl Display, o: O) -> Els {
     let (x, y) = (x.f(), y.f());
     let s = o.s.unwrap_or(84.0);
-    let color = o.color.unwrap_or(c::G);
+    let color = o.color.unwrap_or(theme().g);
     let l = lay(&n.to_string(), TStyle::new(Family::Mono, 800, (s * 0.5).round(), color), Flow { width: None, avail: s - 8.0, nowrap: false, center: true });
     let r = R::new(x, y, s, s);
     let tx = x + 4.0 + (s - 8.0 - l.w) / 2.0;
@@ -469,7 +469,7 @@ pub fn num(x: impl N, y: impl N, n: impl Display, o: O) -> Els {
 /// Arrow along a polyline: the line draws itself, then the head fades in.
 pub fn arrow_pts<P: N>(pts: &[[P; 2]], o: O) -> Els {
     let pts: Vec<(f32, f32)> = pts.iter().map(|p| (p[0].f(), p[1].f())).collect();
-    let color = o.color.unwrap_or(c::GR);
+    let color = o.color.unwrap_or(theme().gr);
     let w = o.width.unwrap_or(5.0);
     let tin = o.tin.unwrap_or(0.0);
     let d = o.dur.unwrap_or(0.6);
@@ -503,7 +503,7 @@ pub fn arrow(x1: impl N, y1: impl N, x2: impl N, y2: impl N, o: O) -> Els {
 pub fn line_p<P: N>(pts: &[[P; 2]], o: O) -> Els {
     let pts: Vec<(f32, f32)> = pts.iter().map(|p| (p[0].f(), p[1].f())).collect();
     El {
-        content: Content::Line { pts, color: o.color.unwrap_or(c::GR), width: o.width.unwrap_or(5.0) },
+        content: Content::Line { pts, color: o.color.unwrap_or(theme().gr), width: o.width.unwrap_or(5.0) },
         bbox: R::default(),
         anim: Some(Anim { tin: o.tin.unwrap_or(0.0), kind: AnimKind::Draw, dur: o.dur.unwrap_or(0.6), out: None }),
         origin_left: false,
@@ -540,7 +540,7 @@ pub fn div(x: impl N, y: impl N, w: impl N, h: impl N, o: O) -> Els {
 /// Card with a macOS-style title bar (traffic lights + file name), like the Quadlet file scene.
 pub fn window_card(x: impl N, y: impl N, w: impl N, h: impl N, name: &str, o: O) -> Els {
     let r = R::new(x.f(), y.f(), w.f(), h.f());
-    let mut prims = vec![boxp(r, 24.0, Some(rgba(10, 16, 32, 0.9)), Some((3.0, c::LINE)), false, vec![shadow(0.0, 24.0, 70.0, 0.0, rgba(0, 0, 0, 0.55))])];
+    let mut prims = vec![boxp(r, 24.0, Some(rgba(10, 16, 32, 0.9)), Some((3.0, theme().line)), false, vec![shadow(0.0, 24.0, 70.0, 0.0, rgba(0, 0, 0, 0.55))])];
     let bar = R::new(r.x + 3.0, r.y + 3.0, r.w - 6.0, 62.0);
     if let Some(path) = rrect(bar, [21.0, 21.0, 0.0, 0.0]) {
         prims.push(Prim::Fill { path, color: hex(0x121B33) });
@@ -551,7 +551,7 @@ pub fn window_card(x: impl N, y: impl N, w: impl N, h: impl N, name: &str, o: O)
             prims.push(Prim::Fill { path, color: col });
         }
     }
-    let l = lay(name, TStyle::new(Family::Mono, 700, 28.0, c::GR), Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false });
+    let l = lay(name, TStyle::new(Family::Mono, 700, 28.0, theme().gr), Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false });
     prims.push(plain(&l, bar.x + 24.0 + 3.0 * 16.0 + 2.0 * 12.0 + 12.0 + 22.0, cy - l.h / 2.0));
     El::new(prims, r).anim(o.a()).into()
 }
@@ -559,10 +559,10 @@ pub fn window_card(x: impl N, y: impl N, w: impl N, h: impl N, name: &str, o: O)
 /// Chapter title card (3.5 s).
 pub fn chapter_card(n: u32, t: &str, sub: &str) -> (f32, Els) {
     let els = label(&format!("CHAPTER {n}"))
-        + txt(160, 250, &format!("0{n}"), o().size(230).weight(800).mono().color(TRANSPARENT).text_stroke(4, c::G).at(0.05).left())
+        + txt(160, 250, &format!("0{n}"), o().size(230).weight(800).mono().color(TRANSPARENT).text_stroke(4, theme().g).at(0.05).left())
         + txt(160, 545, t, o().size(112).weight(900).ls(-2).at(0.3).up())
-        + bar(165, 700, 760, 10, c::G, o().at(0.6).dur(0.7))
-        + txt(160, 745, sub, o().size(46).weight(600).color(c::GR).at(0.9));
+        + bar(165, 700, 760, 10, theme().g, o().at(0.6).dur(0.7))
+        + txt(160, 745, sub, o().size(46).weight(600).color(theme().gr).at(0.9));
     (3.5, els)
 }
 
@@ -581,7 +581,7 @@ pub fn spinner(x: impl N, y: impl N, s: impl N, o: O) -> Els {
     pb.move_to(cx, cy - rr);
     pb.cubic_to(cx + kk, cy - rr, cx + rr, cy - kk, cx + rr, cy);
     if let Some(path) = pb.finish() {
-        prims.push(Prim::Stroke { path, color: c::G, width: 12.0 * k });
+        prims.push(Prim::Stroke { path, color: theme().g, width: 12.0 * k });
     }
     El::new(prims, R::new(x, y, s, s)).anim(o.anim_with(AnimKind::Spin, 0.6)).into()
 }

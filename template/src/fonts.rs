@@ -1,12 +1,14 @@
 //! Font loading, weight matching, fallback, shaping and glyph outlines.
 //!
-//! Inter and JetBrains Mono are embedded in the binary (from ./fonts). Characters they lack
-//! (arrows, the ▌ cursor, …) fall back to embedded fallback fonts, the way Chrome did.
+//! Inter and JetBrains Mono are embedded in the binary (from ./fonts); a scene file can replace
+//! them with its own font files (`fonts:`). Characters the fonts lack (arrows, the ▌ cursor, …)
+//! fall back to embedded fallback fonts, the way Chrome did.
 use anyhow::{Context, Result};
 use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, Tag};
 use rustybuzz::{Face, Feature, GlyphBuffer, UnicodeBuffer};
-use std::collections::HashSet;
-use std::sync::{Mutex, OnceLock};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 use tiny_skia::PathBuilder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -35,18 +37,103 @@ pub struct Fonts {
     warned: Mutex<HashSet<char>>,
 }
 
-static FONTS: OnceLock<Fonts> = OnceLock::new();
+static FONTS: RwLock<Option<Arc<Fonts>>> = RwLock::new(None);
 
-pub fn fonts() -> &'static Fonts {
-    FONTS.get().expect("fonts::init() not called")
+/// The active font set.
+pub fn fonts() -> Arc<Fonts> {
+    FONTS.read().unwrap().clone().expect("fonts::init() not called")
 }
 
+/// Load the built-in fonts (once).
 pub fn init() -> Result<()> {
-    if FONTS.get().is_none() {
-        let f = Fonts::load()?;
-        let _ = FONTS.set(f);
+    if FONTS.read().unwrap().is_none() {
+        *FONTS.write().unwrap() = Some(Arc::new(Fonts::load(&Custom::default())?));
     }
     Ok(())
+}
+
+/// A family from files: one variable font, or (weight, file) pairs.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CustomFamily {
+    Variable(PathBuf),
+    Weights(Vec<(u16, PathBuf)>),
+}
+
+/// Fonts that replace the built-in Inter (`sans`) / JetBrains Mono (`mono`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Custom {
+    pub sans: Option<CustomFamily>,
+    pub mono: Option<CustomFamily>,
+}
+
+static ACTIVE: Mutex<Option<Custom>> = Mutex::new(None);
+
+/// Switch to the given custom fonts (no-op if they are already active).
+pub fn configure(c: &Custom) -> Result<()> {
+    let mut active = ACTIVE.lock().unwrap();
+    if active.as_ref() == Some(c) && FONTS.read().unwrap().is_some() {
+        return Ok(());
+    }
+    let f = Fonts::load(c)?;
+    *FONTS.write().unwrap() = Some(Arc::new(f));
+    *active = Some(c.clone());
+    Ok(())
+}
+
+/// Font file bytes, read once per path and kept for the program's lifetime (fonts borrow them).
+fn file_bytes(path: &Path) -> Result<&'static [u8]> {
+    static CACHE: Mutex<Option<HashMap<PathBuf, (std::time::SystemTime, &'static [u8])>>> = Mutex::new(None);
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).with_context(|| format!("font file {}", path.display()))?;
+    let mut cache = CACHE.lock().unwrap();
+    let map = cache.get_or_insert_with(HashMap::new);
+    if let Some((t, b)) = map.get(path)
+        && *t == mtime
+    {
+        return Ok(b);
+    }
+    let bytes = std::fs::read(path).with_context(|| format!("reading font {}", path.display()))?;
+    let bytes = if bytes.starts_with(b"wOF2") {
+        woff2_patched::decode::convert_woff2_to_ttf(&mut &bytes[..]).map_err(|e| anyhow::anyhow!("decoding {}: {e:?}", path.display()))?
+    } else {
+        bytes
+    };
+    let data: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+    map.insert(path.to_path_buf(), (mtime, data));
+    Ok(data)
+}
+
+fn has_wght_axis(data: &[u8]) -> bool {
+    Face::from_slice(data, 0).is_some_and(|f| f.variation_axes().into_iter().any(|a| a.tag == Tag::from_bytes(b"wght")))
+}
+
+fn load_custom(fam: &CustomFamily, list: &mut Vec<Font>) -> Result<Fam> {
+    let mut out = vec![];
+    match fam {
+        CustomFamily::Variable(path) => {
+            let data = file_bytes(path)?;
+            if has_wght_axis(data) {
+                for w in [100u16, 200, 300, 400, 500, 600, 700, 800, 900] {
+                    list.push(make_font(data, Some(w as f32)).with_context(|| format!("parsing font {}", path.display()))?);
+                    out.push((w, list.len() - 1));
+                }
+            } else {
+                let f = make_font(data, None).with_context(|| format!("parsing font {}", path.display()))?;
+                let w = f.face.tables().os2.map(|o| o.weight().to_number()).unwrap_or(400);
+                list.push(f);
+                out.push((w, list.len() - 1));
+            }
+        }
+        CustomFamily::Weights(ws) => {
+            for (w, path) in ws {
+                let data = file_bytes(path)?;
+                let var = has_wght_axis(data).then_some(*w as f32);
+                list.push(make_font(data, var).with_context(|| format!("parsing font {}", path.display()))?);
+                out.push((*w, list.len() - 1));
+            }
+        }
+    }
+    anyhow::ensure!(!out.is_empty(), "no fonts loaded");
+    Ok(out)
 }
 
 const EMBEDDED: &[(&str, Family, u16, &[u8])] = &[
@@ -80,10 +167,17 @@ fn make_font(data: &'static [u8], wght: Option<f32>) -> Option<Font> {
 }
 
 impl Fonts {
-    fn load() -> Result<Fonts> {
+    fn load(custom: &Custom) -> Result<Fonts> {
         let mut list = vec![];
         let (mut inter, mut mono) = (vec![], vec![]);
         for (name, fam, w, bytes) in EMBEDDED {
+            let replaced = match fam {
+                Family::Inter => custom.sans.is_some(),
+                Family::Mono => custom.mono.is_some(),
+            };
+            if replaced {
+                continue;
+            }
             let ttf = woff2_patched::decode::convert_woff2_to_ttf(&mut &bytes[..])
                 .map_err(|e| anyhow::anyhow!("decoding {name}: {e:?}"))?;
             let data: &'static [u8] = Box::leak(ttf.into_boxed_slice());
@@ -93,6 +187,12 @@ impl Fonts {
                 Family::Inter => inter.push((*w, list.len() - 1)),
                 Family::Mono => mono.push((*w, list.len() - 1)),
             }
+        }
+        if let Some(f) = &custom.sans {
+            inter = load_custom(f, &mut list).context("fonts.sans")?;
+        }
+        if let Some(f) = &custom.mono {
+            mono = load_custom(f, &mut list).context("fonts.mono")?;
         }
         let mut inter_full = vec![];
         for w in [400u16, 500, 600, 700, 800, 900] {

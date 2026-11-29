@@ -124,9 +124,6 @@ fn prepare(c: &Common) -> Result<(Job, Vec<usize>)> {
     let scale = if c.four_k { 2 } else { c.scale };
     text::set_scale(scale as f32);
     let loaded = scenefile::load(&c.file)?;
-    if (loaded.width, loaded.height) != (1920, 1080) {
-        bail!("custom canvas sizes are not supported yet");
-    }
     let filter: Option<Vec<&str>> = (c.scenes != "all").then(|| c.scenes.split(',').map(str::trim).filter(|s| !s.is_empty()).collect());
     let sel: Vec<usize> = (0..loaded.scenes.len()).filter(|&i| filter.as_ref().is_none_or(|f| f.iter().any(|p| loaded.scenes[i].name.starts_with(p)))).collect();
     if sel.is_empty() {
@@ -134,7 +131,7 @@ fn prepare(c: &Common) -> Result<(Job, Vec<usize>)> {
         bail!("no scene matches {:?}; scenes in {}: {}", c.scenes, c.file.display(), names.join(", "));
     }
     std::fs::create_dir_all(&c.out_dir).with_context(|| format!("creating {}", c.out_dir.display()))?;
-    let bg = Background::new(scale as f32);
+    let bg = Background::new(scale as f32, loaded.width as f32, loaded.height as f32, &loaded.bg);
     Ok((Job { loaded, scale, bg }, sel))
 }
 
@@ -170,7 +167,8 @@ fn render(c: &Common) -> Result<()> {
         let t0 = Instant::now();
         let built = Built::new(&sc.els, job.scale as f32);
         let frames = (sc.dur * fps as f32).round() as u32;
-        render_video(&job.bg, &built, frames, fps, job.scale, &c.out_dir, &sc.name)?;
+        let size = (job.loaded.width * job.scale, job.loaded.height * job.scale);
+        render_video(&job.bg, &built, frames, fps, size, job.scale, &c.out_dir, &sc.name)?;
         println!("{}: {} frames in {:.1} s", sc.name, frames, t0.elapsed().as_secs_f32());
     }
     println!("done in {:.1} s", t_all.elapsed().as_secs_f32());
@@ -222,8 +220,8 @@ fn rgba_to_yuv420(fr: &Pixmap, out: &mut [u8]) {
     }
 }
 
-fn render_video(bg: &Background, built: &Built, frames: u32, fps: u32, scale: u32, dir: &Path, name: &str) -> Result<()> {
-    let (w, h) = (1920 * scale, 1080 * scale);
+#[allow(clippy::too_many_arguments)]
+fn render_video(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h): (u32, u32), scale: u32, dir: &Path, name: &str) -> Result<()> {
     let tmp = dir.join(format!("{name}.part.mp4"));
     let crf = if scale >= 2 { "17" } else { "18" };
     let mut ff = Command::new("ffmpeg")

@@ -80,14 +80,25 @@ pub struct Palette {
 }
 
 impl Palette {
-    pub fn new(theme: &crate::theme::Theme, custom: &indexmap::IndexMap<String, String>) -> Result<Palette, String> {
-        let mut p = Palette { names: theme.named() };
+    /// Built-in palette with the file's `colors:` applied. Overriding a built-in name (or its
+    /// alias, e.g. `green`) changes the theme color the helpers use too.
+    pub fn new(custom: &indexmap::IndexMap<String, String>) -> Result<(Palette, crate::theme::Theme), String> {
+        use crate::theme::Theme;
+        let mut theme = Theme::default();
+        let mut extra: Vec<(String, Rgba)> = vec![];
         for (k, v) in custom {
+            let p = Palette { names: theme.named().into_iter().chain(extra.iter().cloned()).collect() };
             let c = p.parse(v).map_err(|e| format!("colors.{k}: {e}"))?;
-            p.names.retain(|(n, _)| n != k);
-            p.names.push((k.clone(), c));
+            match Theme::canonical(k) {
+                Some(canon) => theme.set_canonical(canon, c),
+                None => {
+                    extra.retain(|(n, _)| n != k);
+                    extra.push((k.clone(), c));
+                }
+            }
         }
-        Ok(p)
+        crate::theme::set_extra(extra.clone());
+        Ok((Palette { names: theme.named().into_iter().chain(extra).collect() }, theme))
     }
 
     pub fn get(&self, name: &str) -> Option<Rgba> {

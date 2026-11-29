@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../scene.schema.json
+# A vertical (YouTube Shorts) clip: custom canvas size, 60 fps, a recolored theme and background.
+size: 1080x1920
+fps: 60
+colors:
+  g: "#A06BFF"          # recolor "green" everywhere (labels, checks, grid, glow) to purple
+  pink: "#FF5FA2"
+background:
+  glow: { color: pink, opacity: 0.16 }
+vars:
+  cx: "$W / 2"          # horizontal center of the canvas
+
+scenes:
+  - name: short_tip
+    dur: 5
+    elements:
+      - label: "PODMAN TIP · 01"
+      - text: { x: 0, y: 380, text: 'Use <span class="g">full</span> image names', size: 92, weight: 900, ls: -2, w: "$W", center: true, in: 0.2, lh: 1.05 }
+      - codebox: { x: 90, y: 760, w: "$W - 180", h: 130, text: '<span class="g">docker.io/</span><span class="w">nginx</span>', size: 64, center: true, in: 1.0, anim: wipe, dur: 0.8 }
+      - icon: { kind: check, x: "$cx - 60", y: 980, size: 120, in: 1.9, anim: pop }
+      - text: { x: 0, y: 1160, text: 'No <span class="pink">“which registry?”</span> prompt', size: 56, weight: 700, color: gr, w: "$W", center: true, in: 2.4 }
+      - chip: { x: "$cx - 210", y: 1400, h: 100, w: 420, text: "follow for more", color: pink, fill: true, size: 40, in: 3.0, anim: pop }

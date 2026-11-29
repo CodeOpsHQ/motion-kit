@@ -585,6 +585,7 @@ pub struct FontsDef {
 pub struct SceneFile {
     /// JSON Schema reference for editors (ignored).
     #[serde(rename = "$schema", default)]
+    #[allow(dead_code)]
     pub schema: Option<String>,
     /// Canvas size in CSS px, e.g. "1920x1080" (default) or "1080x1920". `--scale 2` renders it at double resolution.
     #[serde(default)]

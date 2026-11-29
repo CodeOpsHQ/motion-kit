@@ -5,7 +5,7 @@
 //! `<span data-anim="blink" data-in="…">` (animated run), entities `&gt; &lt; &amp; &nbsp; &quot;`.
 use crate::fonts::{Family, fonts};
 use crate::paint::{Rgba, hex};
-use crate::theme::c;
+use crate::theme::theme;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tiny_skia::{Path, PathBuilder};
 
@@ -56,12 +56,12 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 
 fn class_color(cls: &str) -> Option<Rgba> {
     Some(match cls {
-        "g" => c::G,
-        "o" => c::O,
-        "b" => c::B,
-        "w" => c::W,
-        "gr" => c::GR,
-        _ => return None,
+        "g" => theme().g,
+        "o" => theme().o,
+        "b" => theme().b,
+        "w" => theme().w,
+        "gr" => theme().gr,
+        _ => return crate::theme::extra(cls),
     })
 }
 
