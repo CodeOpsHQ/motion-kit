@@ -10,5 +10,6 @@ template/reference/
 !/backgrounds/codeops-bg-loop-4k.mp4
 !/backgrounds/codeops-bg-frame-loop-1080p.mp4
 !/backgrounds/codeops-bg-frame-loop-4k.mp4
+!/intro/pieces/video/*.mp4
 *.part.mp4
 __pycache__/
