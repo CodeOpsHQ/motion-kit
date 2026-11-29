@@ -1,0 +1,366 @@
+//! Scene file -> renderable scenes, by calling the same helpers the Rust scenes used.
+use super::Palette;
+use super::expr::Env;
+use super::model::*;
+use crate::helpers::{self as h, Icon as HIcon, O, o};
+use crate::paint::Rgba;
+use crate::scene::{Els, Scene};
+use std::path::Path;
+
+/// A loaded scene file: settings + scenes ready to render.
+pub struct Loaded {
+    /// Canvas size in CSS px.
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub scenes: Vec<Scene>,
+    pub file: SceneFile,
+}
+
+pub fn build(file: SceneFile, _dir: &Path) -> Result<Loaded, String> {
+    let (width, height) = match &file.size {
+        None => (1920, 1080),
+        Some(s) => parse_size(s)?,
+    };
+    let fps = file.fps.unwrap_or(30);
+    if !(1..=240).contains(&fps) {
+        return Err(format!("fps: {fps} is out of range (1–240)"));
+    }
+    let palette = Palette::new(&crate::theme::Theme::default(), &file.colors)?;
+    let mut scenes = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for sd in &file.scenes {
+        if !seen.insert(sd.name.as_str()) {
+            return Err(format!("scene name {:?} is used twice", sd.name));
+        }
+        if sd.name.is_empty() || sd.name.contains(['/', '\\']) {
+            return Err(format!("scene name {:?} must be a plain file name", sd.name));
+        }
+        let env = Env::new(&file.vars, Some(&sd.vars), width as f64, height as f64);
+        let cx = Cx { env: &env, pal: &palette, scene: &sd.name };
+        let mut els = Els::new();
+        let mut dur_default = None;
+        if let Some(ch) = &sd.chapter {
+            let (d, e) = h::chapter_card(ch.n, &ch.title, &ch.sub);
+            els += e;
+            dur_default = Some(d);
+        }
+        for (i, el) in sd.elements.iter().enumerate() {
+            els += cx.element(el).map_err(|e| format!("scene {:?}, element {} ({}): {e}", sd.name, i + 1, el.kind()))?;
+        }
+        let dur = match &sd.dur {
+            Some(n) => env.eval(n).map_err(|e| format!("scene {:?}, dur: {e}", sd.name))? as f32,
+            None => dur_default.ok_or_else(|| format!("scene {:?}: `dur` (length in seconds) is required", sd.name))?,
+        };
+        if dur <= 0.0 {
+            return Err(format!("scene {:?}: dur must be positive", sd.name));
+        }
+        scenes.push(Scene { name: sd.name.clone(), dur, els });
+    }
+    if scenes.is_empty() {
+        return Err("the file has no scenes".into());
+    }
+    Ok(Loaded { width, height, fps, scenes, file })
+}
+
+fn parse_size(s: &str) -> Result<(u32, u32), String> {
+    let bad = || format!("size: {s:?} must look like \"1920x1080\"");
+    let (w, hh) = s.trim().split_once(['x', 'X', '×']).ok_or_else(bad)?;
+    let (w, hh): (u32, u32) = (w.trim().parse().map_err(|_| bad())?, hh.trim().parse().map_err(|_| bad())?);
+    if !(16..=8192).contains(&w) || !(16..=8192).contains(&hh) || w % 2 == 1 || hh % 2 == 1 {
+        return Err(format!("size: {w}x{hh} must be even numbers between 16 and 8192"));
+    }
+    Ok((w, hh))
+}
+
+struct Cx<'a> {
+    env: &'a Env<'a>,
+    pal: &'a Palette,
+    #[allow(dead_code)]
+    scene: &'a str,
+}
+
+type R<T> = Result<T, String>;
+
+impl Cx<'_> {
+    fn n(&self, field: &str, v: &Num) -> R<f32> {
+        self.env.eval(v).map(|x| x as f32).map_err(|e| format!("field {field}: {e}"))
+    }
+    fn on(&self, field: &str, v: &Option<Num>) -> R<Option<f32>> {
+        v.as_ref().map(|v| self.n(field, v)).transpose()
+    }
+    fn c(&self, field: &str, v: &str) -> R<Rgba> {
+        self.pal.parse(v).map_err(|e| format!("field {field}: {e}"))
+    }
+    fn oc(&self, field: &str, v: &Option<String>) -> R<Option<Rgba>> {
+        v.as_ref().map(|v| self.c(field, v)).transpose()
+    }
+    fn pt(&self, field: &str, p: &[Num]) -> R<[f32; 2]> {
+        match p {
+            [x, y] => Ok([self.n(field, x)?, self.n(field, y)?]),
+            _ => Err(format!("field {field}: a point is [x, y] (2 numbers), got {} values", p.len())),
+        }
+    }
+
+    /// Shared animation fields -> option builder.
+    fn anim(&self, mut opt: O, tin: &Option<Num>, anim: Option<AnimName>, dur: &Option<Num>, out: &Option<Num>) -> R<O> {
+        if let Some(t) = self.on("in", tin)? {
+            opt = opt.at(t);
+        }
+        opt = match anim {
+            None => opt,
+            Some(AnimName::Up) => opt.up(),
+            Some(AnimName::Left) => opt.left(),
+            Some(AnimName::Pop) => opt.pop(),
+            Some(AnimName::Fade) => opt.fade(),
+            Some(AnimName::Wipe) => opt.wipe(),
+            Some(AnimName::Spin) => opt.spin(),
+        };
+        if let Some(d) = self.on("dur", dur)? {
+            opt = opt.dur(d);
+        }
+        if let Some(t) = self.on("out", out)? {
+            opt = opt.out(t);
+        }
+        Ok(opt)
+    }
+
+    fn element(&self, el: &Element) -> R<Els> {
+        Ok(match el {
+            Element::Text(t) => {
+                let mut opt = o();
+                if let Some(v) = self.on("size", &t.size)? {
+                    opt = opt.size(v);
+                }
+                if let Some(v) = self.on("weight", &t.weight)? {
+                    opt = opt.weight(weight(v)?);
+                }
+                if t.mono == Some(true) {
+                    opt = opt.mono();
+                }
+                if let Some(c) = self.oc("color", &t.color)? {
+                    opt = opt.color(c);
+                }
+                if let Some(v) = self.on("w", &t.w)? {
+                    opt = opt.w(v);
+                }
+                if t.center == Some(true) {
+                    opt = opt.center();
+                }
+                if let Some(v) = self.on("ls", &t.ls)? {
+                    opt = opt.ls(v);
+                }
+                if let Some(v) = self.on("lh", &t.lh)? {
+                    opt = opt.lh(v);
+                }
+                if t.nowrap == Some(true) {
+                    opt = opt.nowrap();
+                }
+                if let Some(s) = &t.stroke {
+                    opt = opt.text_stroke(self.n("stroke.width", &s.width)?, self.c("stroke.color", &s.color)?);
+                }
+                if let Some(g) = &t.glow {
+                    opt = opt.text_glow(self.n("glow.blur", &g.blur)?, self.c("glow.color", &g.color)?);
+                }
+                let opt = self.anim(opt, &t.tin, t.anim, &t.dur, &t.out)?;
+                h::txt(self.n("x", &t.x)?, self.n("y", &t.y)?, &t.text, opt)
+            }
+            Element::Label(s) => h::label(s),
+            Element::Title(t) => {
+                let mut opt = o();
+                if let Some(v) = self.on("x", &t.x)? {
+                    opt = opt.x(v);
+                }
+                if let Some(v) = self.on("y", &t.y)? {
+                    opt = opt.y(v);
+                }
+                if let Some(v) = self.on("size", &t.size)? {
+                    opt = opt.size(v);
+                }
+                if let Some(v) = self.on("w", &t.w)? {
+                    opt = opt.w(v);
+                }
+                if t.center == Some(true) {
+                    opt = opt.center();
+                }
+                if let Some(c) = self.oc("color", &t.color)? {
+                    opt = opt.color(c);
+                }
+                if let Some(v) = self.on("in", &t.tin)? {
+                    opt = opt.at(v);
+                }
+                h::title(&t.text, opt)
+            }
+            Element::Node(nd) => {
+                let mut opt = o();
+                if let Some(v) = self.on("tsize", &nd.tsize)? {
+                    opt = opt.tsize(v);
+                }
+                if let Some(c) = self.oc("tcolor", &nd.tcolor)? {
+                    opt = opt.tcolor(c);
+                }
+                if let Some(v) = self.on("ssize", &nd.ssize)? {
+                    opt = opt.ssize(v);
+                }
+                if nd.dashed == Some(true) {
+                    opt = opt.dashed();
+                }
+                if nd.glow == Some(true) {
+                    opt = opt.glow();
+                }
+                let opt = self.anim(opt, &nd.tin, nd.anim, &nd.dur, &nd.out)?;
+                let color = self.oc("color", &nd.color)?.unwrap_or(crate::theme::c::LINE);
+                let (x, y, w, hh) = (self.n("x", &nd.x)?, self.n("y", &nd.y)?, self.n("w", &nd.w)?, self.n("h", &nd.h)?);
+                h::node(x, y, w, hh, &nd.title, nd.sub.as_deref().unwrap_or(""), color, opt)
+            }
+            Element::Card(cd) => {
+                let mut opt = o();
+                if let Some(c) = self.oc("bg", &cd.bg)? {
+                    opt = opt.bg(c);
+                }
+                let opt = self.anim(opt, &cd.tin, cd.anim, &cd.dur, &cd.out)?;
+                let color = self.oc("color", &cd.color)?.unwrap_or(crate::theme::c::LINE);
+                h::card(self.n("x", &cd.x)?, self.n("y", &cd.y)?, self.n("w", &cd.w)?, self.n("h", &cd.h)?, color, opt)
+            }
+            Element::Chip(cp) => {
+                let mut opt = o();
+                if cp.fill == Some(true) {
+                    opt = opt.fill();
+                }
+                if let Some(v) = self.on("w", &cp.w)? {
+                    opt = opt.w(v);
+                }
+                if let Some(v) = self.on("size", &cp.size)? {
+                    opt = opt.size(v);
+                }
+                let opt = self.anim(opt, &cp.tin, cp.anim, &cp.dur, &cp.out)?;
+                let color = self.oc("color", &cp.color)?.unwrap_or(crate::theme::c::G);
+                h::chip(self.n("x", &cp.x)?, self.n("y", &cp.y)?, self.n("h", &cp.h)?, &cp.text, color, opt)
+            }
+            Element::Codebox(cb) => {
+                let mut opt = o();
+                if let Some(v) = self.on("size", &cb.size)? {
+                    opt = opt.size(v);
+                }
+                if cb.center == Some(true) {
+                    opt = opt.center();
+                }
+                if let Some(c) = self.oc("color", &cb.color)? {
+                    opt = opt.color(c);
+                }
+                let opt = self.anim(opt, &cb.tin, cb.anim, &cb.dur, &cb.out)?;
+                h::codebox(self.n("x", &cb.x)?, self.n("y", &cb.y)?, self.n("w", &cb.w)?, self.n("h", &cb.h)?, &cb.text, opt)
+            }
+            Element::Icon(ic) => {
+                let opt = self.anim(o(), &ic.tin, ic.anim, &ic.dur, &ic.out)?;
+                let kind = match ic.kind {
+                    IconKind::Check => HIcon::Check,
+                    IconKind::Cross => HIcon::Cross,
+                    IconKind::Warn => HIcon::Warn,
+                };
+                let s = self.on("size", &ic.size)?.unwrap_or(48.0);
+                h::icon(kind, self.n("x", &ic.x)?, self.n("y", &ic.y)?, s, opt)
+            }
+            Element::Number(nm) => {
+                let mut opt = o();
+                if let Some(v) = self.on("size", &nm.size)? {
+                    opt = opt.s(v);
+                }
+                if let Some(c) = self.oc("color", &nm.color)? {
+                    opt = opt.color(c);
+                }
+                let opt = self.anim(opt, &nm.tin, nm.anim, &nm.dur, &nm.out)?;
+                let n = self.n("n", &nm.n)?;
+                let label = if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") };
+                h::num(self.n("x", &nm.x)?, self.n("y", &nm.y)?, label, opt)
+            }
+            Element::Arrow(a) => {
+                let pts: Vec<[f32; 2]> = match (&a.points, &a.from, &a.to) {
+                    (Some(p), None, None) => p.iter().map(|p| self.pt("points", p)).collect::<R<_>>()?,
+                    (None, Some(f), Some(t)) => vec![self.pt("from", f)?, self.pt("to", t)?],
+                    _ => return Err("give either `from` and `to`, or `points`".into()),
+                };
+                if pts.len() < 2 {
+                    return Err("an arrow needs at least 2 points".into());
+                }
+                h::arrow_pts(&pts, self.stroke_opts(&a.color, &a.width, &a.tin, &a.dur)?)
+            }
+            Element::Line(l) => {
+                let pts: Vec<[f32; 2]> = l.points.iter().map(|p| self.pt("points", p)).collect::<R<_>>()?;
+                if pts.len() < 2 {
+                    return Err("a line needs at least 2 points".into());
+                }
+                h::line_p(&pts, self.stroke_opts(&l.color, &l.width, &l.tin, &l.dur)?)
+            }
+            Element::Strike(s) => {
+                let opt = self.grow_opts(&s.tin, &s.dur)?;
+                h::strike(self.n("x", &s.x)?, self.n("y", &s.y)?, self.n("w", &s.w)?, self.c("color", &s.color)?, opt)
+            }
+            Element::Bar(b) => {
+                let opt = self.grow_opts(&b.tin, &b.dur)?;
+                h::bar(self.n("x", &b.x)?, self.n("y", &b.y)?, self.n("w", &b.w)?, self.n("h", &b.h)?, self.c("color", &b.color)?, opt)
+            }
+            Element::Box(bx) => {
+                let mut opt = o();
+                if let Some(c) = self.oc("bg", &bx.bg)? {
+                    opt = opt.bg(c);
+                }
+                if let Some(b) = &bx.border {
+                    opt = opt.border(self.n("border.width", &b.width)?, self.c("border.color", &b.color)?);
+                }
+                if let Some(v) = self.on("radius", &bx.radius)? {
+                    opt = opt.radius(v);
+                }
+                if bx.dashed == Some(true) {
+                    opt = opt.dashed();
+                }
+                for s in bx.shadows.iter().flatten() {
+                    let z = |f: &str, v: &Option<Num>| self.on(f, v).map(|v| v.unwrap_or(0.0));
+                    opt = opt.shadow(z("shadows.x", &s.x)?, z("shadows.y", &s.y)?, z("shadows.blur", &s.blur)?, z("shadows.spread", &s.spread)?, self.c("shadows.color", &s.color)?);
+                }
+                let opt = self.anim(opt, &bx.tin, bx.anim, &bx.dur, &bx.out)?;
+                h::div(self.n("x", &bx.x)?, self.n("y", &bx.y)?, self.n("w", &bx.w)?, self.n("h", &bx.h)?, opt)
+            }
+            Element::Window(wd) => {
+                let opt = self.anim(o(), &wd.tin, wd.anim, &wd.dur, &wd.out)?;
+                h::window_card(self.n("x", &wd.x)?, self.n("y", &wd.y)?, self.n("w", &wd.w)?, self.n("h", &wd.h)?, &wd.title, opt)
+            }
+            Element::Spinner(sp) => {
+                let opt = self.anim(o(), &sp.tin, Some(sp.anim.unwrap_or(AnimName::Spin)), &sp.dur, &sp.out)?;
+                h::spinner(self.n("x", &sp.x)?, self.n("y", &sp.y)?, self.on("size", &sp.size)?.unwrap_or(120.0), opt)
+            }
+        })
+    }
+
+    fn stroke_opts(&self, color: &Option<String>, width: &Option<Num>, tin: &Option<Num>, dur: &Option<Num>) -> R<O> {
+        let mut opt = o();
+        if let Some(c) = self.oc("color", color)? {
+            opt = opt.color(c);
+        }
+        if let Some(v) = self.on("width", width)? {
+            opt = opt.width(v);
+        }
+        if let Some(v) = self.on("in", tin)? {
+            opt = opt.at(v);
+        }
+        if let Some(v) = self.on("dur", dur)? {
+            opt = opt.dur(v);
+        }
+        Ok(opt)
+    }
+
+    fn grow_opts(&self, tin: &Option<Num>, dur: &Option<Num>) -> R<O> {
+        let mut opt = o();
+        if let Some(v) = self.on("in", tin)? {
+            opt = opt.at(v);
+        }
+        if let Some(v) = self.on("dur", dur)? {
+            opt = opt.dur(v);
+        }
+        Ok(opt)
+    }
+}
+
+fn weight(v: f32) -> R<u16> {
+    if (100.0..=1000.0).contains(&v) && v.fract() == 0.0 { Ok(v as u16) } else { Err(format!("field weight: {v} is not a font weight (100–1000)")) }
+}

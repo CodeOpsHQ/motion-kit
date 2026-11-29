@@ -1,0 +1,422 @@
+# yaml-language-server: $schema=../scene.schema.json
+# "Rootless Podman in 10 minutes": all 30 scenes of the Podman video. Use it as the example to copy.
+#
+#   motion render scenes/podman.yaml out          (all scenes, 1080p MP4)
+#   motion still  scenes/podman.yaml stills 05_   (PNG of the end state)
+#
+# Canvas: 1920x1080 CSS px, origin top-left. Times are in seconds. See SCENE_GUIDE.md.
+
+scenes:
+  # ---------------------------------------------------------------- cold open
+  - name: 01_coldopen_promise
+    dur: 12
+    elements:
+      - text: { x: 1250, y: 160, text: "&gt;_", size: 520, weight: 800, mono: true, color: "rgba(61,220,132,0.07)", in: 0, anim: fade, dur: 1 }
+      - text: { x: 160, y: 210, text: "Rootless Podman", size: 124, weight: 900, ls: -3, in: 0.15 }
+      - text: { x: 160, y: 350, text: "in 10 minutes", size: 124, weight: 900, ls: -3, color: g, in: 0.55 }
+      - icon: { kind: check, x: 160, y: 585, size: 64, in: 1.6, anim: pop }
+      - text: { x: 255, y: 588, text: "No root daemon", size: 56, in: 1.6, anim: left }
+      - icon: { kind: check, x: 160, y: 690, size: 64, in: 4.8, anim: pop }
+      - text: { x: 255, y: 693, text: "Fix the 2 permission errors", size: 56, in: 4.8, anim: left }
+      - icon: { kind: check, x: 160, y: 795, size: 64, in: 7.6, anim: pop }
+      - text: { x: 255, y: 798, text: "Containers that survive a reboot", size: 56, in: 7.6, anim: left }
+
+  - name: 02_intro_brand
+    dur: 8
+    elements:
+      - text: { x: 0, y: 330, text: '<span class="g">&gt;_</span> CodeOps HQ<span class="g" data-in="0.2" data-anim="blink">▌</span>', size: 150, weight: 800, mono: true, w: 1920, center: true, in: 0.15, anim: pop, dur: 0.7 }
+      - text: { x: 0, y: 560, text: "Running Docker on Linux? This one’s for you.", size: 56, weight: 600, color: gr, w: 1920, center: true, in: 1.3 }
+      - chip: { x: 540, y: 690, h: 90, text: "Laptop", color: g, size: 40, w: 260, in: 2.0, anim: pop }
+      - chip: { x: 830, y: 690, h: 90, text: "Homelab", color: g, size: 40, w: 260, in: 2.3, anim: pop }
+      - chip: { x: 1120, y: 690, h: 90, text: "VPS", color: g, size: 40, w: 260, in: 2.6, anim: pop }
+
+  - name: 03_intro_roadmap
+    dur: 20
+    elements:
+      - label: "THE PLAN"
+      - title: { text: "The plan", y: 105, size: 96 }
+      - number: { x: 160, y: 270, n: 1, color: g, in: 1.0, anim: pop }
+      - text: { x: 290, y: 280, text: "Why Podman is different", size: 58, weight: 800, in: 1.0, anim: left }
+      - number: { x: 160, y: 410, n: 2, color: g, in: 4.5, anim: pop }
+      - text: { x: 290, y: 420, text: "Drop-in install", size: 58, weight: 800, in: 4.5, anim: left }
+      - number: { x: 160, y: 550, n: 3, color: g, in: 8.5, anim: pop }
+      - text: { x: 290, y: 560, text: "Fixing the friction", size: 58, weight: 800, in: 8.5, anim: left }
+      - text: { x: 1000, y: 572, text: "volumes · UIDs · ports", size: 40, weight: 600, color: gr, in: 8.8, anim: fade }
+      - number: { x: 160, y: 690, n: 4, color: g, in: 12.0, anim: pop }
+      - text: { x: 290, y: 700, text: "Compose &amp; Pods", size: 58, weight: 800, in: 12.0, anim: left }
+      - number: { x: 160, y: 830, n: 5, color: o, in: 13.5, anim: pop }
+      - text: { x: 290, y: 840, text: "Quadlets", size: 58, weight: 800, in: 13.5, anim: left }
+      - chip: { x: 640, y: 838, h: 70, text: "the reason I switched", color: o, in: 15.5, anim: pop, size: 28 }
+
+  # ---------------------------------------------------------------- chapter 1
+  - name: 04_ch1_title
+    chapter: { n: 1, title: "Daemonless &amp; Rootless", sub: "Why Podman isn’t just a Docker clone" }
+
+  - name: 05_ch1_who-runs-containers
+    dur: 28
+    # four columns of nodes; the arrows connect neighbouring nodes at their vertical center
+    vars: { x0: 330, x1: 735, x2: 1140, x3: 1545, w: 315, h: 170, yd: 255, yp: 660 }
+    elements:
+      - label: "01 · DAEMONLESS &amp; ROOTLESS"
+      - title: { text: "Who runs your containers?", y: 100, size: 66 }
+      - text: { x: 80, y: "$yd + 62", text: "DOCKER", size: 40, weight: 800, mono: true, color: b, in: 0.6, anim: fade }
+      - node: { x: "$x0", y: "$yd", w: "$w", h: "$h", title: "docker", sub: "CLI · runs as you", color: b, in: 1.0 }
+      - node: { x: "$x1", y: "$yd", w: "$w", h: "$h", title: "docker.sock", sub: "the API socket", color: b, in: 2.2, tsize: 36 }
+      - node: { x: "$x2", y: "$yd", w: "$w", h: "$h", title: "dockerd", sub: "daemon · always on", color: o, in: 3.4, glow: true }
+      - chip: { x: "$x2 + 92", y: "$yd - 34", h: 64, text: "ROOT", color: o, fill: true, in: 4.4, anim: pop }
+      - node: { x: "$x3", y: "$yd", w: "$w", h: "$h", title: "containers", sub: "started by root", color: o, in: 5.6 }
+      - box: { x: 80, y: 540, w: 1780, h: 2, bg: line, in: 11.5, anim: fade }
+      - text: { x: 80, y: "$yp + 62", text: "PODMAN", size: 40, weight: 800, mono: true, color: g, in: 12.5, anim: fade }
+      - node: { x: "$x0", y: "$yp", w: "$w", h: "$h", title: "podman", sub: "runs as you", color: g, in: 13.5 }
+      - node: { x: "$x1", y: "$yp", w: "$w", h: "$h", title: "conmon", sub: "tiny monitor · you", color: g, in: 15.0 }
+      - node: { x: "$x2", y: "$yp", w: "$w", h: "$h", title: "container", sub: "UID 1000 = you", color: g, in: 16.5, glow: true }
+      - chip: { x: "$x2 + 105", y: "$yp - 34", h: 64, text: "YOU", color: g, fill: true, in: 17.5, anim: pop }
+      - node: { x: "$x3", y: "$yp", w: "$w", h: "$h", title: "no daemon", sub: "nothing runs in the background", color: g, in: 18.8, dashed: true, tcolor: g, ssize: 24 }
+      - arrow: { from: ["$x0 + $w + 8", "$yd + $h / 2"], to: ["$x1 - 8", "$yd + $h / 2"], in: 1.8, color: b }
+      - arrow: { from: ["$x1 + $w + 8", "$yd + $h / 2"], to: ["$x2 - 8", "$yd + $h / 2"], in: 3.0, color: b }
+      - arrow: { from: ["$x2 + $w + 8", "$yd + $h / 2"], to: ["$x3 - 8", "$yd + $h / 2"], in: 4.8, color: o }
+      - arrow: { from: ["$x0 + $w + 8", "$yp + $h / 2"], to: ["$x1 - 8", "$yp + $h / 2"], in: 14.4, color: g }
+      - arrow: { from: ["$x1 + $w + 8", "$yp + $h / 2"], to: ["$x2 - 8", "$yp + $h / 2"], in: 15.9, color: g }
+
+  - name: 06_ch1_docker-rootless-mode
+    dur: 14
+    elements:
+      - label: "01 · DAEMONLESS &amp; ROOTLESS"
+      - title: { text: "To be fair…", y: 100, size: 88 }
+      - text: { x: 80, y: 215, text: "Docker has a rootless mode too. The difference is the design.", size: 44, weight: 600, color: gr, in: 0.8 }
+      - card: { x: 80, y: 340, w: 840, h: 560, color: b, in: 1.6, anim: pop }
+      - text: { x: 140, y: 390, text: "Docker rootless mode", size: 50, weight: 800, mono: true, color: b, in: 1.8 }
+      - text: { x: 140, y: 500, text: "•", size: 48, color: b, in: 2.4 }
+      - text: { x: 190, y: 500, text: "Opt-in, extra setup", size: 46, weight: 600, in: 2.4, anim: left }
+      - text: { x: 140, y: 615, text: "•", size: 48, color: b, in: 2.8 }
+      - text: { x: 190, y: 615, text: "Added later", size: 46, weight: 600, in: 2.8, anim: left }
+      - text: { x: 140, y: 730, text: "•", size: 48, color: b, in: 3.2 }
+      - text: { x: 190, y: 730, text: 'dockerd still runs<br><span class="gr" style="font-size:36px">as your user</span>', size: 46, weight: 600, in: 3.2, anim: left }
+      - card: { x: 1000, y: 340, w: 840, h: 560, color: g, in: 4.0, anim: pop }
+      - text: { x: 1060, y: 390, text: "Podman", size: 50, weight: 800, mono: true, color: g, in: 4.2 }
+      - icon: { kind: check, x: 1060, y: 502, size: 48, in: 4.8, anim: pop }
+      - text: { x: 1130, y: 500, text: "Rootless by design", size: 46, weight: 600, in: 4.8, anim: left }
+      - icon: { kind: check, x: 1060, y: 617, size: 48, in: 5.3, anim: pop }
+      - text: { x: 1130, y: 615, text: "No daemon at all", size: 46, weight: 600, in: 5.3, anim: left }
+      - icon: { kind: check, x: 1060, y: 732, size: 48, in: 5.8, anim: pop }
+      - text: { x: 1130, y: 730, text: 'Same CLI, rootless<br><span class="gr" style="font-size:36px">or with sudo</span>', size: 46, weight: 600, in: 5.8, anim: left }
+
+  # ---------------------------------------------------------------- chapter 2
+  - name: 07_ch2_title
+    chapter: { n: 2, title: "Install &amp; Drop-in", sub: "Your muscle memory still works" }
+
+  - name: 08_ch2_version-check
+    dur: 12
+    # a timeline bar at y = 640 with four version marks
+    vars: { y: 640 }
+    elements:
+      - label: "02 · INSTALL"
+      - codebox: { x: 160, y: 140, w: 1600, h: 130, text: '<span class="g">$</span>&nbsp;<span class="w">podman --version</span>', size: 60, in: 0.3, anim: wipe, dur: 1.0 }
+      - text: { x: 160, y: 330, text: "Which version do you need?", size: 60, weight: 800, in: 1.2 }
+      - bar: { x: 200, y: "$y", w: 1520, h: 14, color: "#24324F", in: 1.6, dur: 0.9 }
+      - bar: { x: 620, y: "$y", w: 1100, h: 14, color: g, in: 3.6, dur: 0.9 }
+      # mark 1: x = 330
+      - box: { x: 312, y: "$y - 11", w: 36, h: 36, bg: o, border: { width: 5, color: bg }, radius: 18, in: 2.4, anim: pop, dur: 0.4 }
+      - text: { x: 180, y: "$y - 110", text: "4.3", size: 64, weight: 800, mono: true, color: o, w: 300, center: true, in: 2.4 }
+      - text: { x: 160, y: "$y + 50", text: "Debian 12", size: 38, weight: 700, w: 340, center: true, in: 2.55 }
+      - text: { x: 160, y: "$y + 100", text: "no Quadlets", size: 32, weight: 600, color: gr, w: 340, center: true, in: 2.65 }
+      # mark 2: x = 620
+      - box: { x: 602, y: "$y - 11", w: 36, h: 36, bg: w, border: { width: 5, color: bg }, radius: 18, in: 3.4, anim: pop, dur: 0.4 }
+      - text: { x: 470, y: "$y - 110", text: "4.4", size: 64, weight: 800, mono: true, color: w, w: 300, center: true, in: 3.4 }
+      - text: { x: 450, y: "$y + 50", text: "Quadlets", size: 38, weight: 700, w: 340, center: true, in: 3.55 }
+      - text: { x: 450, y: "$y + 100", text: "arrive", size: 32, weight: 600, color: gr, w: 340, center: true, in: 3.65 }
+      # mark 3: x = 1060
+      - box: { x: 1042, y: "$y - 11", w: 36, h: 36, bg: g, border: { width: 5, color: bg }, radius: 18, in: 4.6, anim: pop, dur: 0.4 }
+      - text: { x: 910, y: "$y - 110", text: "5.x", size: 64, weight: 800, mono: true, color: g, w: 300, center: true, in: 4.6 }
+      - text: { x: 890, y: "$y + 50", text: "recommended", size: 38, weight: 700, w: 340, center: true, in: 4.75 }
+      - text: { x: 890, y: "$y + 100", text: "pasta default", size: 32, weight: 600, color: gr, w: 340, center: true, in: 4.85 }
+      # mark 4: x = 1480
+      - box: { x: 1462, y: "$y - 11", w: 36, h: 36, bg: g, border: { width: 5, color: bg }, radius: 18, in: 5.6, anim: pop, dur: 0.4 }
+      - text: { x: 1330, y: "$y - 110", text: "6.x", size: 64, weight: 800, mono: true, color: g, w: 300, center: true, in: 5.6 }
+      - text: { x: 1310, y: "$y + 50", text: "latest", size: 38, weight: 700, w: 340, center: true, in: 5.75 }
+      - text: { x: 1310, y: "$y + 100", text: "slirp4netns gone", size: 32, weight: 600, color: gr, w: 340, center: true, in: 5.85 }
+      - text: { x: 0, y: 900, text: 'Need Quadlets? You need <span class="g">4.4 or newer</span>.', size: 50, weight: 700, w: 1920, center: true, in: 7.0 }
+
+  - name: 09_ch2_install
+    dur: 12
+    elements:
+      - label: "02 · INSTALL"
+      - title: { text: "Install: one package", y: 100, size: 88 }
+      - text: { x: 160, y: 332, text: "Fedora", size: 46, weight: 700, color: gr, in: 1.0, anim: left }
+      - codebox: { x: 620, y: 300, w: 1140, h: 120, text: '<span class="g">$</span>&nbsp;<span class="w">sudo dnf install podman</span>', size: 50, in: 1.2, anim: wipe, dur: 0.8 }
+      - text: { x: 160, y: 492, text: "Ubuntu / Debian", size: 46, weight: 700, color: gr, in: 1.8, anim: left }
+      - codebox: { x: 620, y: 460, w: 1140, h: 120, text: '<span class="g">$</span>&nbsp;<span class="w">sudo apt install podman</span>', size: 50, in: 2.0, anim: wipe, dur: 0.8 }
+      - text: { x: 160, y: 652, text: "Arch", size: 46, weight: 700, color: gr, in: 2.6, anim: left }
+      - codebox: { x: 620, y: 620, w: 1140, h: 120, text: '<span class="g">$</span>&nbsp;<span class="w">sudo pacman -S podman</span>', size: 50, in: 2.8, anim: wipe, dur: 0.8 }
+      - text: { x: 160, y: 820, text: 'Also pulls in <span class="g mono">crun</span> <span class="gr">(runtime)</span> and <span class="g mono">pasta</span> <span class="gr">(rootless networking)</span>', size: 46, weight: 700, in: 3.8 }
+
+  - name: 10_ch2_pasta-networking
+    dur: 10
+    elements:
+      - label: "02 · INSTALL"
+      - title: { text: "Rootless networking", y: 100, size: 88 }
+      - card: { x: 160, y: 300, w: 760, h: 440, color: o, in: 0.8, anim: pop }
+      - icon: { kind: cross, x: 220, y: 360, size: 72, in: 1.0, anim: pop }
+      - text: { x: 220, y: 480, text: "slirp4netns", size: 72, weight: 800, mono: true, color: gr, in: 1.0 }
+      - strike: { x: 212, y: 525, w: 520, color: o, in: 1.6 }
+      - text: { x: 220, y: 600, text: "Removed in Podman 6", size: 44, weight: 700, color: o, in: 1.9 }
+      - card: { x: 1000, y: 300, w: 760, h: 440, color: g, in: 2.6, anim: pop }
+      - icon: { kind: check, x: 1060, y: 360, size: 72, in: 2.8, anim: pop }
+      - text: { x: 1060, y: 480, text: "pasta", size: 72, weight: 800, mono: true, color: g, in: 2.8 }
+      - text: { x: 1060, y: 600, text: "Default since Podman 5", size: 44, weight: 700, color: w, in: 3.2 }
+      - text: { x: 0, y: 830, text: "Older guides still say “install slirp4netns” — skip it.", size: 44, weight: 600, color: gr, w: 1920, center: true, in: 4.4 }
+
+  - name: 11_ch2_alias
+    dur: 9
+    elements:
+      - label: "02 · INSTALL"
+      - title: { text: "Keep your muscle memory", y: 100, size: 88 }
+      - codebox: { x: 360, y: 300, w: 1200, h: 160, text: '<span class="b">alias</span>&nbsp;<span class="w">docker</span><span class="gr">=</span><span class="g">podman</span>', size: 76, in: 0.8, anim: wipe, dur: 1.2, center: true, color: g }
+      - codebox: { x: 270, y: 560, w: 430, h: 110, text: '<span class="w">docker ps</span>', size: 44, in: 2.4, anim: pop, center: true }
+      - icon: { kind: check, x: 665, y: 540, size: 52, in: 2.6, anim: pop }
+      - codebox: { x: 740, y: 560, w: 430, h: 110, text: '<span class="w">docker build</span>', size: 44, in: 2.8, anim: pop, center: true }
+      - icon: { kind: check, x: 1135, y: 540, size: 52, in: 3.0, anim: pop }
+      - codebox: { x: 1210, y: 560, w: 430, h: 110, text: '<span class="w">docker run</span>', size: 44, in: 3.2, anim: pop, center: true }
+      - icon: { kind: check, x: 1605, y: 540, size: 52, in: 3.4, anim: pop }
+      - text: { x: 0, y: 790, text: 'Tools that need a real <span class="mono w">docker</span> command or socket? Install <span class="mono g">podman-docker</span>', size: 40, weight: 600, color: gr, w: 1920, center: true, in: 4.4 }
+
+  - name: 12_ch2_full-image-names
+    dur: 10
+    elements:
+      - label: "02 · INSTALL"
+      - title: { text: "Use full image names", y: 100, size: 88 }
+      - icon: { kind: cross, x: 160, y: 345, size: 72, in: 1.0, anim: pop }
+      - codebox: { x: 270, y: 320, w: 1490, h: 130, text: '<span class="o">nginx</span>&nbsp;&nbsp;<span class="gr" style="font-family:Inter;font-weight:600;font-size:40px">→ may ask which registry you mean</span>', size: 60, in: 1.0, anim: left }
+      - icon: { kind: check, x: 160, y: 545, size: 72, in: 2.2, anim: pop }
+      - codebox: { x: 270, y: 520, w: 1490, h: 130, text: '<span class="g">docker.io/library/nginx</span>', size: 60, in: 2.2, anim: left, color: g }
+      - text: { x: 0, y: 760, text: "Podman doesn’t assume Docker Hub.", size: 50, weight: 700, w: 1920, center: true, in: 3.6 }
+
+  # ---------------------------------------------------------------- chapter 3
+  - name: 13_ch3_title
+    chapter: { n: 3, title: "Fixing the Friction", sub: "UIDs · volumes · ports" }
+
+  - name: 14_ch3_uid-mapping
+    dur: 22
+    elements:
+      - label: "03 · FIXING THE FRICTION"
+      - title: { text: "Root inside. You outside.", y: 100, size: 80 }
+      - text: { x: 200, y: 245, text: "INSIDE THE CONTAINER", size: 30, weight: 800, mono: true, color: gr, ls: 2, in: 0.6, anim: fade }
+      - text: { x: 1080, y: 245, text: "ON THE HOST", size: 30, weight: 800, mono: true, color: gr, ls: 2, in: 0.6, anim: fade }
+      - node: { x: 200, y: 300, w: 620, h: 140, title: "UID 0", sub: "root", color: o, in: 1.2, tsize: 52 }
+      - node: { x: 1080, y: 300, w: 640, h: 140, title: "UID 1000", sub: "you", color: g, in: 2.6, tsize: 52, glow: true }
+      - node: { x: 200, y: 480, w: 620, h: 140, title: "UID 1 – 65536", sub: "other container users", color: b, in: 4.0, tsize: 46 }
+      - node: { x: 1080, y: 480, w: 640, h: 140, title: "UID 100000 – 165535", sub: "your sub-IDs", color: b, in: 5.4, tsize: 42 }
+      - arrow: { from: [840, 370], to: [1060, 370], in: 2.0, color: g }
+      - arrow: { from: [840, 550], to: [1060, 550], in: 4.8, color: b }
+      - codebox: { x: 200, y: 680, w: 1520, h: 120, text: '<span class="gr">/etc/subuid</span>&nbsp;&nbsp;&nbsp;<span class="g">you:100000:65536</span>', size: 50, in: 10.5, anim: wipe, dur: 1.0 }
+      - card: { x: 200, y: 840, w: 1520, h: 150, color: o, in: 16.0, anim: pop, bg: "rgba(40,20,8,0.85)" }
+      - text: { x: 240, y: 862, text: '<span class="o" style="font-family:Inter;font-weight:800">Missing?</span>&nbsp; <span class="w">sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER</span>', size: 29, mono: true, weight: 700, nowrap: true, in: 16.2, anim: fade }
+      - text: { x: 390, y: 920, text: '<span class="w">podman system migrate</span>', size: 29, mono: true, weight: 700, in: 16.5, anim: fade }
+
+  - name: 15_ch3_volume-permissions
+    dur: 58
+    elements:
+      - label: "03 · FIXING THE FRICTION"
+      - title: { text: "Permission denied on a volume?", y: 95, size: 72 }
+      - node: { x: 660, y: 215, w: 600, h: 110, title: "permission denied", color: o, in: 0.2, tsize: 44, tcolor: o }
+      - node: { x: 180, y: 430, w: 600, h: 150, title: "SELinux", sub: "Fedora · RHEL", color: b, in: 1.2 }
+      - node: { x: 180, y: 650, w: 600, h: 140, title: '-v ./data:/data<span class="g">:Z</span>', sub: "labels the folder for this container", color: g, in: 5.5, tsize: 44, ssize: 26 }
+      - card: { x: 180, y: 830, w: 600, h: 160, color: o, in: 12.0, anim: pop, bg: "rgba(40,20,8,0.9)" }
+      - icon: { kind: warn, x: 215, y: 865, size: 64, in: 12.2, anim: pop }
+      - text: { x: 305, y: 856, text: 'Never <span class="mono o">:Z</span> on', size: 40, weight: 800, in: 12.2, anim: fade }
+      - text: { x: 305, y: 912, text: "$HOME · /etc · /usr", size: 38, weight: 800, mono: true, color: o, in: 12.4, anim: fade }
+      - node: { x: 1140, y: 430, w: 600, h: 150, title: "UID mismatch", sub: "Ubuntu · Arch", color: b, in: 22.0 }
+      - node: { x: 1000, y: 650, w: 420, h: 170, title: '<span class="g">:U</span>', sub: "data folders<br>(e.g. a database)", color: g, in: 37.0, tsize: 64, ssize: 26 }
+      - node: { x: 1460, y: 650, w: 420, h: 170, title: "--userns=<br>keep-id", sub: "dev folders you edit", color: g, in: 45.0, tsize: 36, tcolor: g, ssize: 26 }
+      - arrow: { points: [[960, 330], [960, 378], [480, 378], [480, 422]], in: 0.7, color: b }
+      - arrow: { from: [480, 585], to: [480, 642], in: 5.0, color: g }
+      - arrow: { points: [[960, 330], [960, 378], [1440, 378], [1440, 422]], in: 21.5, color: b }
+      - arrow: { points: [[1440, 585], [1440, 615], [1210, 615], [1210, 642]], in: 36.5, color: g }
+      - arrow: { points: [[1440, 585], [1440, 615], [1670, 615], [1670, 642]], in: 44.5, color: g }
+
+  - name: 16_ch3_ports
+    dur: 14
+    vars: { y: 400 }
+    elements:
+      - label: "03 · FIXING THE FRICTION"
+      - title: { text: "Ports below 1024 need root", y: 100, size: 80 }
+      - bar: { x: 200, y: "$y", w: 360, h: 26, color: o, in: 0.8, dur: 0.6 }
+      - bar: { x: 566, y: "$y", w: 1154, h: 26, color: g, in: 1.4, dur: 0.9 }
+      - text: { x: 170, y: "$y - 80", text: "privileged · root only", size: 38, weight: 800, color: o, in: 1.0 }
+      - text: { x: 900, y: "$y - 80", text: "fine for your user", size: 38, weight: 800, color: g, in: 1.8 }
+      - text: { x: 185, y: "$y + 45", text: "0", size: 36, mono: true, color: gr, in: 1.0, anim: fade }
+      - text: { x: 470, y: "$y + 45", text: "1023 | 1024", size: 36, mono: true, color: gr, in: 1.4, anim: fade }
+      - text: { x: 1600, y: "$y + 45", text: "65535", size: 36, mono: true, color: gr, in: 2.0, anim: fade }
+      - icon: { kind: cross, x: 200, y: 590, size: 72, in: 3.0, anim: pop }
+      - codebox: { x: 300, y: 570, w: 520, h: 112, text: '<span class="o">-p 80:80</span>', size: 60, in: 3.0, anim: left }
+      - icon: { kind: check, x: 200, y: 740, size: 72, in: 4.2, anim: pop }
+      - codebox: { x: 300, y: 720, w: 560, h: 112, text: '<span class="g">-p 8080:80</span>', size: 60, in: 4.2, anim: left, color: g }
+      - text: { x: 900, y: 748, text: "+ a reverse proxy in front", size: 48, weight: 700, in: 4.8, anim: left }
+      - text: { x: 200, y: 905, text: '<span class="mono gr" style="font-size:32px">net.ipv4.ip_unprivileged_port_start=80</span>&nbsp; <span class="gr">← possible, but I keep the defaults</span>', size: 36, weight: 600, in: 6.0, anim: fade }
+
+  # ---------------------------------------------------------------- chapter 4
+  - name: 17_ch4_title
+    chapter: { n: 4, title: "Compose &amp; Pods", sub: "Bring your YAML — and a new superpower" }
+
+  - name: 18_ch4_compose-wrapper
+    dur: 24
+    elements:
+      - label: "04 · COMPOSE &amp; PODS"
+      - title: { text: "podman compose is a thin wrapper", y: 100, size: 70 }
+      - node: { x: 610, y: 230, w: 700, h: 130, title: "podman compose up -d", color: b, in: 0.6, tsize: 44 }
+      - node: { x: 160, y: 500, w: 760, h: 170, title: "docker-compose", sub: "used first, if installed", color: w, in: 7.5 }
+      - node: { x: 1000, y: 500, w: 760, h: 170, title: "podman-compose", sub: "community tool · the fallback", color: w, in: 9.5 }
+      - arrow: { points: [[960, 365], [960, 430], [540, 430], [540, 492]], in: 7.0, color: b }
+      - arrow: { points: [[960, 365], [960, 430], [1380, 430], [1380, 492]], in: 9.0, color: b }
+      - card: { x: 160, y: 720, w: 760, h: 150, color: o, in: 12.5, anim: pop, bg: "rgba(40,20,8,0.85)" }
+      - text: { x: 195, y: 738, text: "needs the Podman socket:", size: 32, weight: 700, color: o, in: 12.7, anim: fade }
+      - text: { x: 195, y: 795, text: "systemctl --user enable --now podman.socket", size: 27, weight: 700, mono: true, nowrap: true, in: 12.9, anim: fade }
+      - text: { x: 1000, y: 760, text: 'Most compose files run unchanged.<br><span class="g">Test yours first.</span>', size: 46, weight: 700, in: 17.0, lh: 1.3 }
+
+  - name: 19_ch4_pods
+    dur: 20
+    elements:
+      - label: "04 · COMPOSE &amp; PODS"
+      - title: { text: "Pods: a Kubernetes idea, built in", y: 100, size: 70 }
+      - box: { x: 240, y: 230, w: 1440, h: 470, border: { width: 4, color: g }, dashed: true, radius: 40, bg: "rgba(61,220,132,0.04)", in: 0.6, anim: pop, dur: 0.6 }
+      - chip: { x: 290, y: 205, h: 56, text: "POD · one network · one IP", color: g, fill: true, in: 1.0, anim: pop, size: 28 }
+      - node: { x: 320, y: 360, w: 300, h: 200, title: "infra", sub: "holds the network", color: gr, in: 1.6, ssize: 24 }
+      - node: { x: 720, y: 360, w: 360, h: 200, title: "app", sub: "your backend", color: b, in: 2.2 }
+      - node: { x: 1280, y: 360, w: 320, h: 200, title: "db", sub: "your database", color: b, in: 2.8 }
+      - text: { x: 1080, y: 400, text: "localhost", size: 30, weight: 700, mono: true, color: g, w: 200, center: true, in: 8.7, anim: fade }
+      - arrow: { from: [1090, 470], to: [1270, 470], in: 8.5, color: g }
+      - codebox: { x: 240, y: 790, w: 1060, h: 120, text: '<span class="g">$</span>&nbsp;<span class="w">podman kube generate mypod &gt; mypod.yaml</span>', size: 38, in: 11.5, anim: wipe, dur: 1.0 }
+      - arrow: { from: [1320, 850], to: [1420, 850], in: 12.6, color: b }
+      - chip: { x: 1440, y: 805, h: 90, text: "Kubernetes YAML", color: b, in: 13.0, anim: pop, size: 34 }
+
+  # ---------------------------------------------------------------- chapter 5
+  - name: 20_ch5_title
+    chapter: { n: 5, title: "Quadlets", sub: "Containers that survive a reboot" }
+
+  - name: 21_ch5_who-restarts
+    dur: 12
+    elements:
+      - label: "05 · QUADLETS"
+      - text: { x: 0, y: 230, text: "No daemon…", size: 84, weight: 800, color: gr, w: 1920, center: true, in: 0.2 }
+      - text: { x: 0, y: 345, text: "so who restarts your containers?", size: 84, weight: 900, w: 1920, center: true, in: 0.8 }
+      - text: { x: 0, y: 520, text: "systemd", size: 190, weight: 800, mono: true, color: g, w: 1920, center: true, in: 2.4, anim: pop, dur: 0.7, glow: { blur: 50, color: "rgba(61,220,132,0.45)" } }
+      - text: { x: 0, y: 790, text: "It already manages everything else on your machine.", size: 46, weight: 600, color: gr, w: 1920, center: true, in: 3.4 }
+
+  - name: 22_ch5_old-vs-new
+    dur: 10
+    elements:
+      - label: "05 · QUADLETS"
+      - title: { text: "The old way vs the new way", y: 100, size: 80 }
+      - card: { x: 160, y: 290, w: 760, h: 460, color: o, in: 0.8, anim: pop }
+      - icon: { kind: cross, x: 220, y: 350, size: 72, in: 1.0, anim: pop }
+      - text: { x: 220, y: 475, text: "podman generate systemd", size: 44, weight: 800, mono: true, color: gr, in: 1.0, nowrap: true }
+      - strike: { x: 212, y: 505, w: 620, color: o, in: 1.6 }
+      - text: { x: 220, y: 590, text: "Deprecated", size: 48, weight: 800, color: o, in: 1.9 }
+      - text: { x: 220, y: 650, text: "still works · no new features", size: 36, weight: 600, color: gr, in: 2.1 }
+      - card: { x: 1000, y: 290, w: 760, h: 460, color: g, in: 2.8, anim: pop }
+      - icon: { kind: check, x: 1060, y: 350, size: 72, in: 3.0, anim: pop }
+      - text: { x: 1060, y: 460, text: "Quadlets", size: 80, weight: 800, mono: true, color: g, in: 3.0 }
+      - text: { x: 1060, y: 590, text: "The modern way", size: 48, weight: 800, in: 3.3 }
+      - text: { x: 1060, y: 650, text: "a declarative file · systemd does the rest", size: 32, weight: 600, color: gr, in: 3.5 }
+
+  - name: 23_ch5_quadlet-file
+    dur: 20
+    # file lines every 62 px starting at y = 210 (line n is at "$top + n * $lh")
+    vars: { top: 210, lh: 62 }
+    elements:
+      - label: "05 · QUADLETS"
+      - window: { x: 300, y: 110, w: 1220, h: 880, title: "~/.config/containers/systemd/web.container", in: 0.2, anim: pop, dur: 0.5 }
+      - text: { x: 360, y: "$top + 0 * $lh", text: '<span class="o">[Unit]</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 1.0, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 1 * $lh", text: '<span class="b">Description</span>=<span class="w">Nginx demo (rootless)</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 1.5, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 3 * $lh", text: '<span class="o">[Container]</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 2.4, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 4 * $lh", text: '<span class="b">Image</span>=<span class="w">docker.io/library/nginx:alpine</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 2.9, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 5 * $lh", text: '<span class="b">PublishPort</span>=<span class="w">8080:80</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 3.4, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 7 * $lh", text: '<span class="o">[Service]</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 4.3, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 8 * $lh", text: '<span class="b">Restart</span>=<span class="w">always</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 4.8, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 10 * $lh", text: '<span class="o">[Install]</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 5.7, anim: wipe, dur: 0.45 }
+      - text: { x: 360, y: "$top + 11 * $lh", text: '<span class="b">WantedBy</span>=<span class="w">default.target</span>', size: 42, weight: 700, mono: true, color: gr, nowrap: true, in: 6.2, anim: wipe, dur: 0.45 }
+      # highlight the [Install] block (lines 10 and 11)
+      - box: { x: 335, y: "$top + 10 * $lh - 14", w: 760, h: "2 * $lh + 16", border: { width: 4, color: g }, radius: 14, shadows: [{ blur: 40, color: "rgba(61,220,132,0.45)" }], in: 7.0, anim: pop, dur: 0.5 }
+      - text: { x: 1555, y: "$top + 10 * $lh + 4", text: "← starts it<br>at boot", size: 44, weight: 800, color: g, in: 7.4, anim: left, lh: 1.2 }
+
+  - name: 24_ch5_file-to-service
+    dur: 14
+    vars: { x0: 100, x1: 750, x2: 1400, w: 420, y: 360, h: 190 }
+    elements:
+      - label: "05 · QUADLETS"
+      - title: { text: "From file to running service", y: 100, size: 76 }
+      - node: { x: "$x0", y: "$y", w: "$w", h: "$h", title: "web.container", sub: "the file you write", color: w, in: 0.8, tsize: 42 }
+      - node: { x: "$x1", y: "$y", w: "$w", h: "$h", title: "web.service", sub: "generated by Quadlet", color: b, in: 2.4, tsize: 42 }
+      - node: { x: "$x2", y: "$y", w: "$w", h: "$h", title: "container", sub: "running · rootless", color: g, in: 4.0, tsize: 42, glow: true }
+      - text: { x: "$x0 + $w", y: "$y + 30", text: "daemon-reload", size: 26, weight: 700, mono: true, color: b, w: 230, center: true, in: 1.8, anim: fade }
+      - text: { x: "$x1 + $w", y: "$y + 30", text: "start web", size: 28, weight: 700, mono: true, color: g, w: 230, center: true, in: 3.4, anim: fade }
+      - arrow: { from: ["$x0 + $w + 15", "$y + $h / 2"], to: ["$x1 - 15", "$y + $h / 2"], in: 1.6, color: b }
+      - arrow: { from: ["$x1 + $w + 15", "$y + $h / 2"], to: ["$x2 - 15", "$y + $h / 2"], in: 3.2, color: g }
+      - codebox: { x: 300, y: 680, w: 1320, h: 100, text: '<span class="g">$</span>&nbsp;<span class="w">systemctl --user daemon-reload</span>', size: 40, in: 5.0, anim: wipe, dur: 0.8 }
+      - codebox: { x: 300, y: 800, w: 1320, h: 100, text: '<span class="g">$</span>&nbsp;<span class="w">systemctl --user start web</span>', size: 40, in: 5.8, anim: wipe, dur: 0.8 }
+
+  - name: 25_ch5_enable-gotcha
+    dur: 10
+    elements:
+      - label: "05 · QUADLETS"
+      - title: { text: "One gotcha", y: 100, size: 88 }
+      - icon: { kind: cross, x: 160, y: 330, size: 72, in: 1.0, anim: pop }
+      - codebox: { x: 270, y: 305, w: 1080, h: 120, text: '<span class="o">systemctl --user enable web</span>', size: 50, in: 1.0, anim: left }
+      - text: { x: 270, y: 450, text: "Fails: the unit is generated, not installed.", size: 42, weight: 700, color: o, in: 1.6 }
+      - icon: { kind: check, x: 160, y: 600, size: 72, in: 2.6, anim: pop }
+      - codebox: { x: 270, y: 575, w: 1080, h: 120, text: '<span class="o">[Install]</span>&nbsp;<span class="b">WantedBy</span>=<span class="w">default.target</span>', size: 50, in: 2.6, anim: left, color: g }
+      - text: { x: 270, y: 720, text: "Already in your file. That’s what starts it at boot.", size: 42, weight: 700, color: g, in: 3.2 }
+
+  - name: 26_ch5_linger
+    dur: 10
+    elements:
+      - label: "05 · QUADLETS"
+      - title: { text: "Last step", y: 100, size: 88 }
+      - codebox: { x: 260, y: 300, w: 1400, h: 160, text: '<span class="g">$</span>&nbsp;<span class="w">loginctl enable-linger $USER</span>', size: 66, in: 0.8, anim: wipe, dur: 1.2, color: g }
+      - icon: { kind: check, x: 260, y: 600, size: 72, in: 2.4, anim: pop }
+      - text: { x: 365, y: 600, text: "Your user services start at boot", size: 58, weight: 800, in: 2.4, anim: left }
+      - text: { x: 365, y: 690, text: "— no login needed", size: 50, weight: 700, color: gr, in: 2.9, anim: left }
+
+  - name: 27_ch5_reboot
+    dur: 6
+    elements:
+      - spinner: { x: 900, y: 260, size: 120, in: 0, anim: spin, out: 3.3 }
+      - text: { x: 0, y: 440, text: 'rebooting<span data-in="0" data-anim="dots"></span>', size: 110, weight: 800, mono: true, color: gr, w: 1920, center: true, in: 0.1, anim: fade, out: 3.3 }
+      - icon: { kind: check, x: 900, y: 270, size: 120, in: 3.7, anim: pop }
+      - text: { x: 0, y: 440, text: "back up", size: 130, weight: 800, mono: true, color: g, w: 1920, center: true, in: 3.7, anim: pop }
+
+  # ---------------------------------------------------------------- outro
+  - name: 28_recap
+    dur: 22
+    elements:
+      - label: "RECAP"
+      - title: { text: "Quick recap", y: 100, size: 96 }
+      - number: { x: 160, y: 290, n: 1, in: 1.5, anim: pop, size: 96 }
+      - text: { x: 300, y: 288, text: "Docker’s daemon runs as root", size: 60, weight: 800, in: 1.5, anim: left }
+      - text: { x: 300, y: 368, text: "Rootless Podman takes that risk off the table", size: 42, weight: 600, color: gr, in: 1.8, anim: left }
+      - number: { x: 160, y: 500, n: 2, in: 7.0, anim: pop, size: 96 }
+      - text: { x: 300, y: 498, text: "Permission denied?", size: 60, weight: 800, in: 7.0, anim: left }
+      - text: { x: 300, y: 578, text: 'SELinux → <span class="mono g">:Z</span> &nbsp;·&nbsp; UID mismatch → <span class="mono g">:U</span> or <span class="mono g">keep-id</span>', size: 42, weight: 600, color: gr, in: 7.3, anim: left }
+      - number: { x: 160, y: 710, n: 3, in: 13.0, anim: pop, size: 96 }
+      - text: { x: 300, y: 708, text: "Quadlets + linger", size: 60, weight: 800, in: 13.0, anim: left }
+      - text: { x: 300, y: 788, text: "Containers that survive a reboot, run by systemd", size: 42, weight: 600, color: gr, in: 13.3, anim: left }
+
+  - name: 29_next-video
+    dur: 12
+    elements:
+      - label: "NEXT VIDEO"
+      - text: { x: 0, y: 250, text: "Up next", size: 52, weight: 700, color: gr, w: 1920, center: true, in: 0.2 }
+      - text: { x: 0, y: 330, text: "Full stack → Quadlets", size: 120, weight: 900, ls: -2, w: 1920, center: true, in: 0.6 }
+      - text: { x: 0, y: 520, text: "App + database + reverse proxy on ports 80 &amp; 443", size: 52, weight: 600, color: gr, w: 1920, center: true, in: 1.4 }
+      - chip: { x: 760, y: 640, h: 100, text: "without root", color: o, fill: true, w: 400, in: 2.2, anim: pop, size: 44 }
+
+  - name: 30_end-screen
+    dur: 20
+    elements:
+      - text: { x: 80, y: 60, text: '<span class="g">&gt;_</span> CodeOps HQ', size: 52, weight: 800, mono: true, in: 0.2, anim: fade }
+      - text: { x: 140, y: 210, text: "Watch next", size: 64, weight: 900, in: 0.5 }
+      - bar: { x: 145, y: 300, w: 300, h: 8, color: g, in: 0.8, dur: 0.6 }
+      - text: { x: 1250, y: 210, text: "Subscribe", size: 64, weight: 900, in: 0.9 }
+      - bar: { x: 1255, y: 300, w: 280, h: 8, color: g, in: 1.2, dur: 0.6 }
+      - text: { x: 1250, y: 330, text: "Linux · DevOps · Containers", size: 38, weight: 600, color: gr, in: 1.4 }
+      - text: { x: 0, y: 980, text: "Thanks for watching", size: 36, weight: 600, color: gr, w: 1920, center: true, in: 1.6, anim: fade }

@@ -1,0 +1,49 @@
+# The same two scenes as demo.yaml and demo.ron.
+# Taplo (VS Code "Even Better TOML") picks up the schema from this line:
+#:schema ../scene.schema.json
+
+[colors]
+purple = "#A06BFF"
+
+[vars]
+left = 160
+gap = 420
+
+[[scenes]]
+name = "demo_intro"
+dur = 6
+vars = { y = 380 }
+
+[[scenes.elements]]
+label = "DEMO · SCENE FILES"
+
+[[scenes.elements]]
+title = { text = "Three syntaxes, one renderer", y = 100, size = 80 }
+
+[[scenes.elements]]
+node = { x = "$left", y = "$y", w = 360, h = 170, title = "YAML", sub = "readable", color = "g", in = 0.6 }
+
+[[scenes.elements]]
+node = { x = "$left + $gap", y = "$y", w = 360, h = 170, title = "TOML", sub = "strict", color = "b", in = 1.2 }
+
+[[scenes.elements]]
+node = { x = "$left + 2 * $gap", y = "$y", w = 360, h = 170, title = "RON", sub = "Rust-like", color = "purple", in = 1.8, glow = true }
+
+[[scenes.elements]]
+arrow = { from = ["$left + 370", "$y + 85"], to = ["$left + $gap - 10", "$y + 85"], color = "g", in = 1.0 }
+
+[[scenes.elements]]
+arrow = { from = ["$left + $gap + 370", "$y + 85"], to = ["$left + 2 * $gap - 10", "$y + 85"], color = "b", in = 1.6 }
+
+[[scenes.elements]]
+codebox = { x = "$left", y = 680, w = 1200, h = 120, text = '<span class="g">$</span>&nbsp;<span class="w">motion render demo.yaml out</span>', size = 48, in = 2.4, anim = "wipe", dur = 1.0 }
+
+[[scenes.elements]]
+chip = { x = 1420, y = 705, h = 70, text = "no browser", color = "purple", fill = true, in = 3.4, anim = "pop" }
+
+[[scenes]]
+name = "demo_chapter"
+chapter = { n = 9, title = "Scene files", sub = "build once, render anything" }
+
+[[scenes.elements]]
+icon = { kind = "check", x = 1600, y = 560, size = 120, in = 1.2, anim = "pop" }

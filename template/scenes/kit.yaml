@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../scene.schema.json
+# Kit backgrounds: seamless 16 s loops (clean, and with a rounded frame for screen recordings).
+# Recording area: CSS 180,130 1560x877.5 -> 4K: x=360 y=260 w=3120 h=1755 | 1080p: x=180 y=130 w=1560 h=877
+
+scenes:
+  - name: BG_clean
+    dur: 16
+
+  - name: BG_recording_frame
+    dur: 16
+    elements:
+      - box: &frame
+          x: 180
+          y: 130
+          w: 1560
+          h: 877.5
+          radius: 24
+          bg: bg
+          shadows:
+            - { x: 0, y: 30, blur: 90, color: "rgba(0,0,0,0.7)" }
+            - { spread: 3, color: line }
+
+  # Same frame with a small label (edit the text for each video)
+  - name: BG_recording_frame_labeled
+    dur: 16
+    elements:
+      - label: CODEOPS HQ
+      - box: *frame

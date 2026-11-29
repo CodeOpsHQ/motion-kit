@@ -1,7 +1,5 @@
-//! Scene building blocks — the same helpers as engine.html (`txt`, `node`, `arrow`, …).
-//!
-//! Options use a chainable builder instead of JS object literals:
-//! `{ size: 56, in: 1.6, anim: 'left' }`  →  `o().size(56).at(1.6).left()`
+//! Scene building blocks (`txt`, `node`, `arrow`, …), ported from the original engine.html helpers.
+//! Scene files (src/scenefile) call these; options use a chainable builder `o().size(56).at(1.6).left()`.
 #![allow(dead_code)]
 use crate::fonts::Family;
 use crate::paint::*;
@@ -514,11 +512,6 @@ pub fn line_p<P: N>(pts: &[[P; 2]], o: O) -> Els {
     .into()
 }
 
-/// The SVG overlay wrapper from engine.html; here arrows are already elements, so it's a no-op.
-pub fn svg(inner: Els) -> Els {
-    inner
-}
-
 fn grow_el(prim: Prim, r: R, tin: f32, dur: f32) -> Els {
     El { content: Content::Prims(vec![prim]), bbox: r, anim: Some(Anim { tin, kind: AnimKind::Grow, dur, out: None }), origin_left: true, parent: None }
         .into()
@@ -573,15 +566,22 @@ pub fn chapter_card(n: u32, t: &str, sub: &str) -> (f32, Els) {
     (3.5, els)
 }
 
-/// Scene list builder.
-#[derive(Default)]
-pub struct Reg(pub Vec<Scene>);
-
-impl Reg {
-    pub fn add(&mut self, name: &str, dur: impl N, els: Els) {
-        self.0.push(Scene { name: name.to_string(), dur: dur.f(), els });
+/// Loading spinner (gray ring + green quarter arc), `s` px square. Pair it with the `spin` animation.
+pub fn spinner(x: impl N, y: impl N, s: impl N, o: O) -> Els {
+    let (x, y, s) = (x.f(), y.f(), s.f());
+    let k = s / 120.0;
+    let mut prims = vec![];
+    if let Some(path) = circle(x + 60.0 * k, y + 60.0 * k, 48.0 * k) {
+        prims.push(Prim::Stroke { path, color: hex(0x24324F), width: 12.0 * k });
     }
-    pub fn add_card(&mut self, name: &str, card: (f32, Els)) {
-        self.add(name, card.0, card.1);
+    // quarter arc from 12 o'clock to 3 o'clock
+    let (cx, cy, rr) = (x + 60.0 * k, y + 60.0 * k, 48.0 * k);
+    let kk = 0.552_284_8 * rr;
+    let mut pb = PathBuilder::new();
+    pb.move_to(cx, cy - rr);
+    pb.cubic_to(cx + kk, cy - rr, cx + rr, cy - kk, cx + rr, cy);
+    if let Some(path) = pb.finish() {
+        prims.push(Prim::Stroke { path, color: c::G, width: 12.0 * k });
     }
+    El::new(prims, R::new(x, y, s, s)).anim(o.anim_with(AnimKind::Spin, 0.6)).into()
 }

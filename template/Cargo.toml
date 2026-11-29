@@ -2,7 +2,7 @@
 name = "codeops-motion"
 version = "0.1.0"
 edition = "2024"
-description = "CodeOps HQ motion graphics: scenes rendered to MP4/PNG with tiny-skia + ffmpeg (no browser)"
+description = "CodeOps HQ motion graphics: scene files (YAML/TOML/RON) rendered to video or PNG (no browser)"
 publish = false
 
 [[bin]]
@@ -16,6 +16,14 @@ rustybuzz = "0.20"
 tiny-skia = "0.12"
 woff2-patched = "0.4"
 png = "0.18"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+toml = { version = "1", features = ["preserve_order"] }
+ron = "0.12"
+indexmap = { version = "2", features = ["serde"] }
+schemars = { version = "1", features = ["indexmap2"] }
 
 [profile.release]
 opt-level = 3
