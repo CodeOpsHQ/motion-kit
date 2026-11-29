@@ -27,9 +27,10 @@ render)
     mv "$tmp/$2.png" "$4/$2@$3.png" && rm -rf "$tmp"' "$bin" < "$out/jobs.txt" 2>/dev/null ||
     { echo "some stills failed"; exit 1; }
   for t in 0.3 1.5 2.7 3.5 4.1 4.4 5.0 5.8 6.5 13.0; do
-    "$bin" intro --at "$t" "$out/intro@$t.png" --scale "${SCALE:-1}" >/dev/null &&
-    "$bin" intro --at "$t" "$out/intro-alpha@$t.png" --scale "${SCALE:-1}" --transparent >/dev/null ||
-      { echo "intro still at $t failed"; exit 1; }
+    if ! "$bin" intro --at "$t" "$out/intro@$t.png" --scale "${SCALE:-1}" >/dev/null ||
+      ! "$bin" intro --at "$t" "$out/intro-alpha@$t.png" --scale "${SCALE:-1}" --transparent >/dev/null; then
+      echo "intro still at $t failed"; exit 1
+    fi
   done
   echo "done: $(find "$out" -maxdepth 1 -name '*.png' | wc -l) stills"
   ;;
