@@ -1,7 +1,3 @@
-!./backgrounds/codeops-bg-frame-loop-1080p.mp4
-!./backgrounds/codeops-bg-frame-loop-4k.mp4
-!./backgrounds/codeops-bg-loop-1080p.mp4
-!./backgrounds/codeops-bg-loop-4k.mp4
 # build output
 template/target/
 template/out*/
@@ -9,5 +5,10 @@ template/stills/
 # large videos (rendered output and the old Chrome reference renders) stay on disk, untracked
 template/reference/
 *.mp4
+# but keep the finished background loops
+!/backgrounds/codeops-bg-loop-1080p.mp4
+!/backgrounds/codeops-bg-loop-4k.mp4
+!/backgrounds/codeops-bg-frame-loop-1080p.mp4
+!/backgrounds/codeops-bg-frame-loop-4k.mp4
 *.part.mp4
 __pycache__/
