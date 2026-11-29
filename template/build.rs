@@ -14,6 +14,15 @@ fn main() {
     println!("cargo:rerun-if-changed=src/x264_shim.c");
     println!("cargo:rerun-if-changed=vendor/x264-stable.tar.bz2");
     println!("cargo:rerun-if-env-changed=PATH");
+    println!("cargo:rerun-if-changed=src/cxx_rt.c");
+    let target = env::var("TARGET").unwrap();
+    if target.contains("musl") && env::var_os("CARGO_FEATURE_BUILTIN_OPENH264").is_some() {
+        // OpenH264 is C++; the static musl build has no libstdc++ (see build-static.sh)
+        // whole-archive: the linker sees this library before OpenH264, which needs its symbols
+        cc::Build::new().file("src/cxx_rt.c").cargo_metadata(false).compile("cxxrt");
+        println!("cargo:rustc-link-search=native={}", env::var("OUT_DIR").unwrap());
+        println!("cargo:rustc-link-lib=static:+whole-archive=cxxrt");
+    }
     if env::var_os("CARGO_FEATURE_BUILTIN_X264").is_none() {
         return;
     }
@@ -29,7 +38,6 @@ fn main() {
     cc::Build::new().file("src/x264_shim.c").include(prefix.join("include")).warnings(false).compile("x264shim");
     println!("cargo:rustc-link-search=native={}", prefix.join("lib").display());
     println!("cargo:rustc-link-lib=static=x264");
-    let target = env::var("TARGET").unwrap();
     // musl's libc.a (linked by Rust itself) already contains pthread and libm; asking for them
     // again makes the linker pick up the host's glibc libm.a ("undefined reference to errno").
     let musl = target.contains("musl");

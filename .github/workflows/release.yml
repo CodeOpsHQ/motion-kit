@@ -14,11 +14,16 @@ jobs:
     defaults: { run: { working-directory: template } }
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y musl-tools nasm
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools nasm g++
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: x86_64-unknown-linux-musl }
-      - run: CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl
+      - run: ./build-static.sh
       - run: cargo test --release
+      # the static binary must render MP4 with both built-in encoders and no ffmpeg
+      - run: |
+          for e in x264 openh264; do
+            PATH=/nonexistent target/x86_64-unknown-linux-musl/release/motion render examples/demo.yaml /tmp/smoke-$e demo_chapter --encoder $e
+          done
       - run: cp target/x86_64-unknown-linux-musl/release/motion motion-linux-x86_64
       - uses: actions/upload-artifact@v4
         with: { name: motion-linux-x86_64, path: template/motion-linux-x86_64 }
@@ -44,8 +49,15 @@ jobs:
         with:
           msystem: MINGW64
           install: make tar bzip2 mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-rust
+      # link the MinGW runtime (libstdc++, libgcc, winpthread) statically: the .exe must run alone
       - run: cargo build --release
+        env: { RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=-static" }
       - run: cargo test --release
+        env: { RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=-static" }
+      - name: check the exe needs no MinGW DLLs
+        run: |
+          ldd target/release/motion.exe
+          ! ldd target/release/motion.exe | grep -i mingw64
       - run: cp target/release/motion.exe motion-windows-x86_64.exe
       - uses: actions/upload-artifact@v4
         with: { name: motion-windows-x86_64, path: template/motion-windows-x86_64.exe }
@@ -63,6 +75,7 @@ jobs:
       - run: |
           cp LICENSE dist/LICENSE-MIT.txt
           cp template/vendor/COPYING dist/LICENSE-x264-GPL-2.0.txt
+          cp template/licenses/openh264-BSD-2.txt dist/LICENSE-openh264-BSD-2.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
@@ -71,5 +84,6 @@ jobs:
 
             **License:** the project is MIT (`LICENSE-MIT.txt`). These binaries include the x264
             encoder, so each binary as a whole is distributed under GPL-2.0-or-later
-            (`LICENSE-x264-GPL-2.0.txt`). The complete corresponding source is the source code
-            archive of this release (x264 is in `template/vendor/`).
+            (`LICENSE-x264-GPL-2.0.txt`). They also include Cisco's OpenH264 encoder, compiled from
+            source (BSD-2-Clause, `LICENSE-openh264-BSD-2.txt`). The complete corresponding source is
+            the source code archive of this release (x264 is in `template/vendor/`).

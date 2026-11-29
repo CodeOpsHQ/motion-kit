@@ -110,15 +110,27 @@ pub fn rgba_to_yuv420(fr: &Pixmap, out: &mut [u8]) {
 /// Which H.264 encoder writes MP4 files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Encoder {
-    /// ffmpeg if it is installed, otherwise the built-in x264
+    /// ffmpeg if it is installed, otherwise the built-in x264, otherwise the built-in OpenH264
     Auto,
-    /// external ffmpeg (libx264)
+    /// external ffmpeg (libx264, High profile)
     Ffmpeg,
-    /// the x264 encoder built into this program
+    /// the x264 encoder built into this program (High profile, GPL)
     X264,
+    /// the OpenH264 encoder built into this program (Constrained Baseline, BSD-2-Clause)
+    Openh264,
 }
 
 pub const BUILTIN_X264: bool = cfg!(x264);
+pub const BUILTIN_OPENH264: bool = cfg!(feature = "builtin-openh264");
+
+/// The encoder actually used for one render, after `Encoder::Auto` is resolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Codec {
+    /// external ffmpeg (or no encoder at all for PNG sequences)
+    Ffmpeg,
+    X264,
+    Openh264,
+}
 
 pub fn ffmpeg_available() -> bool {
     Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
@@ -130,6 +142,8 @@ enum Sink {
     Png { dir: PathBuf },
     #[cfg(x264)]
     X264 { enc: crate::x264::Encoder, mux: crate::mp4mux::Mp4Writer, pts: i64 },
+    #[cfg(feature = "builtin-openh264")]
+    Openh264 { enc: Box<crate::openh264::Encoder>, mux: Option<crate::mp4mux::Mp4Writer>, pts: i64, spool: PathBuf, size: (u32, u32), fps: u32 },
 }
 
 impl Sink {
@@ -143,6 +157,18 @@ impl Sink {
                 if let Some(p) = enc.encode(data, *pts)? {
                     mux.add(&p.data, p.pts, p.dts, p.key)?;
                 }
+                *pts += 1;
+                Ok(())
+            }
+            #[cfg(feature = "builtin-openh264")]
+            Sink::Openh264 { enc, mux, pts, spool, size, fps } => {
+                let p = enc.encode(data)?;
+                if mux.is_none() {
+                    // SPS/PPS come with the first (IDR) frame
+                    let (Some(sps), Some(pps)) = (p.sps, p.pps) else { bail!("OpenH264: first frame has no SPS/PPS") };
+                    *mux = Some(crate::mp4mux::Mp4Writer::new(size.0, size.1, *fps, sps, pps, spool.clone())?);
+                }
+                mux.as_mut().unwrap().add(&p.data, *pts, *pts, p.key)?;
                 *pts += 1;
                 Ok(())
             }
@@ -178,7 +204,7 @@ fn spawn_ffmpeg(format: Format, (w, h): (u32, u32), fps: u32, crf: &str, out: &P
 
 /// Render one scene to `dir` in `format`. Writes to a `.part` name and renames when done.
 #[allow(clippy::too_many_arguments)]
-pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h): (u32, u32), scale: u32, format: Format, builtin: bool, dir: &Path, name: &str) -> Result<()> {
+pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h): (u32, u32), scale: u32, format: Format, codec: Codec, dir: &Path, name: &str) -> Result<()> {
     let fin = target(dir, name, format);
     let tmp = match format {
         Format::Png => dir.join(format!("{name}.part")),
@@ -194,15 +220,22 @@ pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h
             (Sink::Png { dir: tmp.clone() }, Payload::None)
         }
         #[cfg(x264)]
-        Format::Mp4 if builtin => {
+        Format::Mp4 if codec == Codec::X264 => {
             let mut enc = crate::x264::Encoder::open(w, h, fps, crf.parse().unwrap(), "veryfast")?;
             let (sps, pps) = enc.headers()?;
             let mux = crate::mp4mux::Mp4Writer::new(w, h, fps, sps, pps, dir.join(format!("{name}.part.h264")))?;
             (Sink::X264 { enc, mux, pts: 0 }, Payload::Yuv420)
         }
+        #[cfg(feature = "builtin-openh264")]
+        Format::Mp4 if codec == Codec::Openh264 => {
+            // constant quantizer 20 (19 at 4K): about the same quality as x264 at CRF 18 (17)
+            let enc = Box::new(crate::openh264::Encoder::open(w, h, fps, if scale >= 2 { 19 } else { 20 })?);
+            let spool = dir.join(format!("{name}.part.h264"));
+            (Sink::Openh264 { enc, mux: None, pts: 0, spool, size: (w, h), fps }, Payload::Yuv420)
+        }
         Format::Mp4 => {
-            if builtin {
-                bail!("this build has no built-in encoder (built without the builtin-x264 feature); use --encoder ffmpeg");
+            if codec != Codec::Ffmpeg {
+                bail!("this build does not include the {codec:?} encoder; use --encoder ffmpeg");
             }
             let (child, stdin) = spawn_ffmpeg(format, (w, h), fps, crf, &tmp)?;
             (Sink::Ffmpeg { child, stdin }, Payload::Yuv420)
@@ -297,6 +330,11 @@ pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h
                 mux.add(&p.data, p.pts, p.dts, p.key)?;
             }
             mux.finish(&tmp)?;
+        }
+        #[cfg(feature = "builtin-openh264")]
+        Sink::Openh264 { mux, .. } => {
+            render_result?;
+            mux.context("no frames were encoded")?.finish(&tmp)?;
         }
     }
     if fin.exists() && format == Format::Png {

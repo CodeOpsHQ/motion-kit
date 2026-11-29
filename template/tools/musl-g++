@@ -1,0 +1,4 @@
+#!/bin/sh
+# C++ compiler for the static musl build: g++ with musl's headers and startup files.
+# musl-gcc (from musl-tools / musl-gcc) runs $REALGCC with its specs file; point it at g++.
+REALGCC="${REALGXX:-g++}" exec musl-gcc "$@"

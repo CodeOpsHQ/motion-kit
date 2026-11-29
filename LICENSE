@@ -33,6 +33,10 @@ Third-party parts that are NOT covered by the MIT license above:
   GPL-2.0-or-later; the MIT-licensed code in it remains available under MIT.
   Build with `--no-default-features` for a binary without x264.
 
+- OpenH264 (Cisco), compiled into `motion` by default (Cargo feature
+  `builtin-openh264`) through the `openh264` Rust crate: BSD-2-Clause.
+  Copyright (c) 2013, Cisco Systems. See template/licenses/openh264-BSD-2.txt.
+
 - template/fonts/ (Inter, JetBrains Mono, Liberation Sans): SIL Open Font
   License 1.1. See the OFL-*.txt files in that directory.
 
