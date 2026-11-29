@@ -253,7 +253,10 @@ pub fn txt(x: impl N, y: impl N, s: &str, o: O) -> Els {
         let mut variants = vec![];
         let mut bbox = R::default();
         for n in 1..=3 {
-            let m = s.replace(DOTS, &format!("data-anim=\"dots\">{}</span>", ".".repeat(n)));
+            // engine.html pads to 3 chars with spaces; the reference renders show Chrome keeping
+            // all of them when centering (the line width never changes), so pad with &nbsp;.
+            let pad = "&nbsp;".repeat(3 - n);
+            let m = s.replace(DOTS, &format!("data-anim=\"dots\">{}{pad}</span>", ".".repeat(n)));
             let l = lay(&m, st, flow());
             if n == 1 {
                 bbox = R::new(x, y, l.w, l.h);

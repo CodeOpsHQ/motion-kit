@@ -389,7 +389,8 @@ impl Built {
 }
 
 fn draw_sprite(frame: &mut Pixmap, sp: &Sprite, st: &St, s: f32) {
-    if st.tf.sx.abs() < 1e-4 || st.tf.sy.abs() < 1e-4 {
+    // degenerate (e.g. `grow` at scaleX(0)); a determinant test, so 90°/270° rotations still draw
+    if (st.tf.sx * st.tf.sy - st.tf.kx * st.tf.ky).abs() < 1e-6 {
         return;
     }
     let (w, h) = (sp.pix.width() as f32, sp.pix.height() as f32);
