@@ -1,0 +1,2027 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SceneFile",
+  "description": "A CodeOps motion scene file: settings plus a list of scenes (one video).",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "JSON Schema reference for editors (ignored).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "background": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BackgroundDef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "colors": {
+      "description": "Palette: override built-in names (g o w gr b line bg) or add your own, e.g. `purple: \"#A06BFF\"`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "fonts": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FontsDef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fps": {
+      "description": "Frames per second (default 30).",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "default": null,
+      "minimum": 0
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SceneDef"
+      }
+    },
+    "size": {
+      "description": "Canvas size in CSS px, e.g. \"1920x1080\" (default) or \"1080x1920\". `--scale 2` renders it at double resolution.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "vars": {
+      "description": "Variables usable in any number field as `$name` (values can be expressions too).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Num"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "scenes"
+  ],
+  "$defs": {
+    "AnimName": {
+      "description": "Entrance animation.",
+      "oneOf": [
+        {
+          "description": "Slide up 36 px and fade in (default).",
+          "type": "string",
+          "const": "up"
+        },
+        {
+          "description": "Slide in from the left (50 px) and fade in.",
+          "type": "string",
+          "const": "left"
+        },
+        {
+          "description": "Scale from 82 % with a slight overshoot.",
+          "type": "string",
+          "const": "pop"
+        },
+        {
+          "description": "Fade in only.",
+          "type": "string",
+          "const": "fade"
+        },
+        {
+          "description": "Reveal left to right (typing effect).",
+          "type": "string",
+          "const": "wipe"
+        },
+        {
+          "description": "Rotate continuously (spinners).",
+          "type": "string",
+          "const": "spin"
+        }
+      ]
+    },
+    "Arrow": {
+      "description": "Arrow that draws itself, then its head fades in. Give `from` + `to`, or `points` for an elbow path.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Color (default gray `gr`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Drawing duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Num"
+          }
+        },
+        "in": {
+          "description": "Time in seconds when it starts drawing (default 0).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "points": {
+          "description": "Polyline points `[[x, y], …]` (at least 2); the head is at the last point.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Num"
+            }
+          }
+        },
+        "to": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Num"
+          }
+        },
+        "width": {
+          "description": "Line width in px (default 5).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "BackgroundDef": {
+      "description": "Background options (the animated grid + glow loop behind every scene).",
+      "type": "object",
+      "properties": {
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BaseDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "glow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Toggle2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Toggle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Bar": {
+      "description": "Rounded bar that grows from the left.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "dur": {
+          "description": "Grow duration in seconds (default 0.8).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h",
+        "color"
+      ]
+    },
+    "BaseDef": {
+      "description": "Background base: `default` (navy gradient), `none` (transparent), a color, or 3 gradient stop colors.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "BorderDef": {
+      "description": "Box border.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "color"
+      ]
+    },
+    "BoxEl": {
+      "description": "Generic box: background, border, radius, shadows (dividers, frames, highlights).",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bg": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "border": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BorderDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dashed": {
+          "description": "Dashed border.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "radius": {
+          "description": "Corner radius in px.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shadows": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ShadowDef"
+          }
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ]
+    },
+    "Card": {
+      "description": "Empty rounded panel with a shadow (put text on top with separate elements).",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bg": {
+          "description": "Background (default rgba(10,16,32,0.9)).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "color": {
+          "description": "Border color (default `line`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ]
+    },
+    "Chapter": {
+      "description": "Chapter title card (\"CHAPTER n\", outlined number, title, green bar, subtitle). Scene length defaults to 3.5 s.",
+      "type": "object",
+      "properties": {
+        "n": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "sub": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "n",
+        "title",
+        "sub"
+      ]
+    },
+    "Chip": {
+      "description": "Pill badge. Width fits the text unless `w` is given.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "description": "Color (default green `g`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fill": {
+          "description": "Solid chip (dark text) instead of outlined.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "h": {
+          "description": "Height in px.",
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in px (default 30).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "w": {
+          "description": "Fixed width in px.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "h",
+        "text"
+      ]
+    },
+    "Codebox": {
+      "description": "One-line terminal / code box (JetBrains Mono 700). Each top-level `<span>` is centered vertically on its own.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "center": {
+          "description": "Center the text horizontally.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "color": {
+          "description": "Border color (default `line`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in px (default 48).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "Content, e.g. `<span class=\"g\">$</span>&nbsp;<span class=\"w\">podman ps</span>`.",
+          "type": "string"
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h",
+        "text"
+      ]
+    },
+    "Element": {
+      "description": "One visual element. Write it as `- kind: { fields }` (YAML), `kind = { … }` (TOML) or `kind(…)` (RON).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "description": "Top-left section label in green mono caps, e.g. \"03 · FIXING THE FRICTION\".",
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "label"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "$ref": "#/$defs/Title"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "title"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node": {
+              "$ref": "#/$defs/Node"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "node"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/Card"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "card"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chip": {
+              "$ref": "#/$defs/Chip"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "chip"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "codebox": {
+              "$ref": "#/$defs/Codebox"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "codebox"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "icon": {
+              "$ref": "#/$defs/Icon"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "icon"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "number": {
+              "$ref": "#/$defs/Number"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "number"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "arrow": {
+              "$ref": "#/$defs/Arrow"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "arrow"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "line": {
+              "$ref": "#/$defs/Line"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "strike": {
+              "$ref": "#/$defs/Strike"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "strike"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bar": {
+              "$ref": "#/$defs/Bar"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "bar"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "box": {
+              "$ref": "#/$defs/BoxEl"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "box"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "window": {
+              "$ref": "#/$defs/Window"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "window"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "spinner": {
+              "$ref": "#/$defs/Spinner"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "spinner"
+          ]
+        }
+      ]
+    },
+    "FontFamilyDef": {
+      "description": "A font family: one variable font file, or weight → file (e.g. `700: fonts/Bold.ttf`). Paths are relative to the scene file.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[0-9]+$": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "FontsDef": {
+      "description": "Replace the built-in fonts (Inter for `sans`, JetBrains Mono for `mono`).",
+      "type": "object",
+      "properties": {
+        "mono": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FontFamilyDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sans": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FontFamilyDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GlowBgDef": {
+      "description": "Background glow options.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Glow color (default green `g`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "opacity": {
+          "description": "Glow opacity at its center (default 0.12).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GlowDef": {
+      "description": "Soft text glow (`text-shadow: 0 0 blur color`).",
+      "type": "object",
+      "properties": {
+        "blur": {
+          "$ref": "#/$defs/Num"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "blur",
+        "color"
+      ]
+    },
+    "GridDef": {
+      "description": "Background grid options.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Line color (default green `g`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "opacity": {
+          "description": "Line opacity (default 0.06).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Icon": {
+      "description": "Check / cross / warning icon, `size` px square (top-left at x, y).",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/IconKind"
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Size in px (default 48).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "x",
+        "y"
+      ]
+    },
+    "IconKind": {
+      "description": "Icon shape.",
+      "oneOf": [
+        {
+          "description": "Green circle with a check mark.",
+          "type": "string",
+          "const": "check"
+        },
+        {
+          "description": "Orange circle with a cross.",
+          "type": "string",
+          "const": "cross"
+        },
+        {
+          "description": "Orange warning triangle.",
+          "type": "string",
+          "const": "warn"
+        }
+      ]
+    },
+    "Line": {
+      "description": "Line (polyline) that draws itself, no head.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "points": {
+          "description": "Points `[[x, y], …]` (at least 2).",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Num"
+            }
+          }
+        },
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "points"
+      ]
+    },
+    "Node": {
+      "description": "Rounded diagram box with a mono title and an optional subtitle, centered.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "description": "Border color (default `line`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dashed": {
+          "description": "Dashed border.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "glow": {
+          "description": "Colored glow around the box.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "h": {
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ssize": {
+          "description": "Subtitle size in px (default 26).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sub": {
+          "description": "Subtitle (Inter 600, 26 px, gray). Markup allowed.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "tcolor": {
+          "description": "Title color (default white).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "title": {
+          "description": "Title (JetBrains Mono 800, 40 px). Markup allowed.",
+          "type": "string"
+        },
+        "tsize": {
+          "description": "Title size in px (default 40).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h",
+        "title"
+      ]
+    },
+    "Num": {
+      "description": "A number, or an expression string such as \"$x0 + $w + 8\" (variables from `vars`, + - * / %, parentheses, min/max/round/floor/ceil/abs, built-ins $W and $H).",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Number": {
+      "description": "Numbered circle.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "description": "Color (default green).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "n": {
+          "description": "The number shown.",
+          "$ref": "#/$defs/Num"
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Diameter in px (default 84).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "n"
+      ]
+    },
+    "SceneDef": {
+      "description": "One scene = one output clip.",
+      "type": "object",
+      "properties": {
+        "chapter": {
+          "description": "Chapter card shorthand; `elements` are drawn on top of it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Chapter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dur": {
+          "description": "Length in seconds (required unless `chapter` is used).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "elements": {
+          "description": "Elements in paint order (later ones on top).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Element"
+          }
+        },
+        "name": {
+          "description": "Output file name (without extension), e.g. \"05_ch1_who-runs-containers\".",
+          "type": "string"
+        },
+        "vars": {
+          "description": "Variables for this scene (they can use the file's variables).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Num"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "ShadowDef": {
+      "description": "CSS box-shadow (`x y blur spread color`). The first shadow in the list is drawn on top.",
+      "type": "object",
+      "properties": {
+        "blur": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "type": "string"
+        },
+        "spread": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "y": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "color"
+      ]
+    },
+    "Spinner": {
+      "description": "Loading spinner (gray ring + green arc), `size` px square. Use `anim: spin` and `out`.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Size in px (default 120).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "Strike": {
+      "description": "Strike-through line (8 px) that grows from the left.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "dur": {
+          "description": "Grow duration in seconds (default 0.5).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "color"
+      ]
+    },
+    "StrokeDef": {
+      "description": "`-webkit-text-stroke` (outlined text; combine with `color: transparent`).",
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "color"
+      ]
+    },
+    "Text": {
+      "description": "Text at (x, y) = top-left of its box. Supports markup: `<span class=\"g o b w gr mono\">`,\n`<span style=\"font-family:Inter;font-weight:800;font-size:36px;color:#hex\">`, `<br>`, `&amp;` `&gt;` `&nbsp;`.\nDefaults: Inter 700, 48 px, white, line-height 1.15.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "center": {
+          "description": "Center the text in its box (`w`).",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "color": {
+          "description": "Text color (default white `w`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "glow": {
+          "description": "Soft glow around the text.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GlowDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lh": {
+          "description": "Line height multiplier (default 1.15).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ls": {
+          "description": "Letter spacing in px.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mono": {
+          "description": "Use JetBrains Mono instead of Inter.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "nowrap": {
+          "description": "Never wrap.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in px (default 48).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stroke": {
+          "description": "Outline (text stroke).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrokeDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "w": {
+          "description": "Box width; text wraps inside it and `center` centers in it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "description": "Font weight: 600, 700, 800 or 900 (default 700).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "text"
+      ]
+    },
+    "Title": {
+      "description": "Headline. Defaults: (80, 100), 76 px, weight 900, letter spacing -1.5, slides up at 0.15 s.",
+      "type": "object",
+      "properties": {
+        "center": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "in": {
+          "description": "Appear time in seconds (default 0.15).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in px (default 76).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "w": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "y": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    },
+    "Toggle": {
+      "description": "`true` / `false`, or a table of options.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/GridDef"
+        }
+      ]
+    },
+    "Toggle2": {
+      "description": "`true` / `false`, or a table of options.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/GlowBgDef"
+        }
+      ]
+    },
+    "Window": {
+      "description": "Card with a macOS-style title bar (traffic lights + a file name).",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "$ref": "#/$defs/Num"
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "description": "Name shown in the title bar.",
+          "type": "string"
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h",
+        "title"
+      ]
+    }
+  }
+}

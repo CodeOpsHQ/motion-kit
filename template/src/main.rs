@@ -301,3 +301,26 @@ fn clock() -> String {
     let s = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     format!("{:02}:{:02}:{:02}", (s / 3600) % 24, (s / 60) % 60, s % 60)
 }
+
+#[cfg(test)]
+mod tests {
+    /// scene.schema.json must match the model (regenerate with `motion schema > scene.schema.json`).
+    #[test]
+    fn schema_file_is_current() {
+        let now = serde_json::to_string_pretty(&schemars::schema_for!(crate::scenefile::model::SceneFile)).unwrap();
+        assert_eq!(now.trim(), include_str!("../scene.schema.json").trim(), "scene.schema.json is stale: run `motion schema > scene.schema.json`");
+    }
+
+    /// The same demo written in YAML, TOML and RON parses to the same scenes.
+    #[test]
+    fn three_syntaxes_agree() {
+        crate::fonts::init().unwrap();
+        let names = |f: &str| {
+            let l = crate::scenefile::load(std::path::Path::new(f)).unwrap();
+            l.scenes.iter().map(|s| (s.name.clone(), s.dur, s.els.0.len())).collect::<Vec<_>>()
+        };
+        let y = names("examples/demo.yaml");
+        assert_eq!(y, names("examples/demo.toml"));
+        assert_eq!(y, names("examples/demo.ron"));
+    }
+}

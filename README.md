@@ -15,13 +15,15 @@ CodeOps-HQ-Motion-Kit/
 │   └── codeops-recording-mask-1080p.png  (1560×878)
 ├── frame-recording.sh       puts any screen recording into the frame, one command
 ├── intro/                   the 4K channel intro: ANY length, 6 swappable sounds (make-intro.sh), loopable pieces, source (see intro/README.md)
-├── template/                the motion-graphics engine (Rust; edit scenes → render new clips)
-│   ├── src/scenes/podman.rs all 30 Podman-video scenes, as examples
-│   ├── src/scenes/kit.rs    the background scenes
-│   ├── src/helpers.rs       txt, node, arrow, codebox, chip, icon, … (the building blocks)
-│   ├── src/                 renderer: text layout, sprites, animation, ffmpeg output
-│   ├── Cargo.toml
-│   └── fonts/               Inter + JetBrains Mono (SIL Open Font License, free to use; embedded in the binary)
+├── template/                the motion-graphics renderer (Rust; write a scene file → render clips)
+│   ├── scenes/podman.yaml   all 30 Podman-video scenes: the example to copy
+│   ├── scenes/kit.yaml      the background loops
+│   ├── examples/            the same demo in YAML / TOML / RON, a vertical Shorts example
+│   ├── SCENE_GUIDE.md       every element and option; paste it into Claude to write new scenes
+│   ├── scene.schema.json    JSON Schema (editor autocomplete + checking)
+│   ├── src/                 the renderer (text layout, sprites, animation, encoders)
+│   ├── vendor/              x264 source, compiled into the binary (GPL-2.0)
+│   └── fonts/               Inter, JetBrains Mono, Liberation Sans (SIL OFL; embedded in the binary)
 ├── BRAND.md                 colors, fonts, sizes, motion rules
 └── README.md
 ```
@@ -52,56 +54,80 @@ ffmpeg -i in.mp4 -filter_complex "[0:v]split[a][b];[b]crop=800:120:1430:1615,box
 
 ## 3. Make new diagrams and cards (the template)
 
-A single Rust program draws every frame itself (no browser, no Node) and streams it to ffmpeg.
+`motion` is one Rust program that reads a **scene file** and renders it: no browser, no Node, and
+no recompiling for new videos. Fonts and an H.264 encoder are built in; ffmpeg is used when it is
+installed (and needed only for the transparent `mov` / `webm` formats).
 
-One-time setup (in `template/`), needs [Rust](https://rustup.rs) and ffmpeg on your PATH:
-
-```bash
-cargo build --release          # the binary is target/release/motion
-```
-
-Render:
+**Install once** (needs [Rust](https://rustup.rs), a C compiler and make; `nasm` makes the built-in
+encoder much faster: `sudo dnf install nasm`):
 
 ```bash
-cargo run --release -- stills all --png-still   # quick PNG preview of every scene (end state), < 1 s
-cargo run --release -- stills 15_ --at 6        # PNG of one scene at t = 6 s (check a reveal mid-way)
-cargo run --release -- out 05_ --4k             # one scene, 4K
-cargo run --release -- out 05_,15_              # several scenes (comma-separated name prefixes)
-cargo run --release -- out all                  # everything, 1080p
-cargo run --release -- --list                   # scene names and durations
+cargo install --path template          # puts `motion` on your PATH (~/.cargo/bin)
 ```
 
-Existing `.mp4` files are skipped; delete one to re-render it. `--jobs N` limits CPU threads.
+**Render:**
 
-**How scenes work.** Scenes live in `src/scenes/podman.rs` (one file per video is a good habit; register new files in `src/scenes/mod.rs`). Each is `r.add("name", seconds, elements)`, built from small helpers in `src/helpers.rs` and joined with `+`:
-
-```rust
-r.add("26_ch5_linger", 10,
-    label("05 · QUADLETS")
-        + title("Last step", o().y(100).size(88))
-        + codebox(260, 300, 1400, 160, r#"<span class="g">$</span>&nbsp;<span class="w">loginctl enable-linger $USER</span>"#, o().size(66).at(0.8).wipe().dur(1.2).color(G))
-        + icon(Check, 260, 600, 72, o().at(2.4).pop())
-        + txt(365, 600, "Your user services start at boot", o().size(58).weight(800).at(2.4).left()),
-);
+```bash
+motion render scenes/podman.yaml out              # every scene → out/*.mp4 (1080p)
+motion render scenes/podman.yaml out 05_,15_ --4k # two scenes (name prefixes), 3840×2160
+motion render scenes/podman.yaml out 05_ --transparent         # no background, alpha → .mov (ProRes 4444)
+motion render scenes/podman.yaml out 05_ --format webm --transparent   # VP9 with alpha
+motion render scenes/podman.yaml out 05_ --format png          # numbered PNG frames
+motion still  scenes/podman.yaml stills           # one PNG per scene (end state), < 1 s
+motion still  scenes/podman.yaml stills 15_ --at 6   # PNG at t = 6 s
+motion watch  scenes/podman.yaml 15_ --at 6       # re-renders preview/15_….png on every save
+motion list   scenes/podman.yaml                  # scenes and lengths
+motion check  scenes/podman.yaml                  # validate only
 ```
 
-| Helper | What it draws |
+Existing outputs are skipped (`--force` re-renders). `--encoder ffmpeg|x264` picks the MP4
+encoder (default: ffmpeg if installed, else the built-in x264). `-j N` limits CPU threads.
+
+**Scene files** can be YAML, TOML or RON (by extension); `examples/demo.*` shows the same scenes in
+all three. A scene is a name, a length and a list of elements:
+
+```yaml
+scenes:
+  - name: 26_ch5_linger
+    dur: 10
+    elements:
+      - label: "05 · QUADLETS"
+      - title: { text: "Last step", y: 100, size: 88 }
+      - codebox: { x: 260, y: 300, w: 1400, h: 160, text: '<span class="g">$</span>&nbsp;<span class="w">loginctl enable-linger $USER</span>', size: 66, in: 0.8, anim: wipe, dur: 1.2, color: g }
+      - icon: { kind: check, x: 260, y: 600, size: 72, in: 2.4, anim: pop }
+      - text: { x: 365, y: 600, text: "Your user services start at boot", size: 58, weight: 800, in: 2.4, anim: left }
+```
+
+| Element | What it draws |
 |---|---|
-| `title(text, o)` · `txt(x, y, text, o().size(..).color(..).mono().at(..))` | headlines and text |
-| `node(x, y, w, h, title, subtitle, color, o)` | the rounded boxes in the diagrams |
-| `arrow(x1, y1, x2, y2, o)` · `arrow_pts(&[[x, y], …], o)` | arrows that draw themselves |
-| `codebox(x, y, w, h, markup, o().wipe())` | terminal / code lines |
-| `chip(...)` · `icon(Check \| Cross \| Warn, ...)` · `num(...)` | badges, ✓ / ✗ / ⚠ icons, numbered circles |
-| `card(...)` · `div(...)` · `bar(...)` · `strike(...)` · `window_card(...)` | panels, boxes, progress bars, strike-throughs, a code window |
-| `chapter_card(n, title, subtitle)` | the chapter title cards |
+| `title` · `text` · `label` | headlines, text (with `<span class="g">` markup), the top-left section label |
+| `node` | the rounded boxes in the diagrams |
+| `arrow` (`from`/`to` or `points`) · `line` | arrows and lines that draw themselves |
+| `codebox` · `window` | terminal / code lines, a code window with a title bar |
+| `chip` · `icon` (check / cross / warn) · `number` | badges, ✓ / ✗ / ⚠ icons, numbered circles |
+| `card` · `box` · `bar` · `strike` · `spinner` | panels, generic boxes, growing bars, strike-throughs, a spinner |
+| scene-level `chapter: { n, title, sub }` | the chapter title cards |
 
-Text accepts the same small markup as before: `<span class="g">green</span>` (classes `g o b w gr mono`), `<br>`, `&nbsp;`, `&gt;`, and inline `style="font-size:36px"`. Colors are `G O B W GR LINE` (see `src/theme.rs` and BRAND.md).
+`in: 2.4` means "appear 2.4 s into the clip": match it to the narration. Animations: `up` (default),
+`left`, `pop`, `fade`, `wipe` (typing effect); arrows draw themselves. Any number can use variables
+and math: `vars: { x0: 330 }` then `x: "$x0 + 405"`. Settings at the top of a file: `size`
+(e.g. `1080x1920` for Shorts), `fps`, `colors` (override or add palette names), `background`
+(grid / glow on or off, colors, base gradient or `none`) and `fonts` (your own font files). All of it
+is in **[template/SCENE_GUIDE.md](template/SCENE_GUIDE.md)**.
 
-`.at(2.4)` means "appear 2.4 s into the clip". Match it to when your narration says that word. Animations: `.up()` (default), `.left()`, `.pop()`, `.fade()`, `.wipe()` (typing effect); arrows draw themselves; `.out(t)` fades out at `t`.
+Mistakes are reported with the line and a suggestion, e.g.
+`unknown field `colr` … (did you mean `color`?)`. For autocomplete in VS Code, keep the first line
+`# yaml-language-server: $schema=../scene.schema.json` (YAML extension) or `#:schema ../scene.schema.json` (TOML, Taplo).
 
-**Fastest way to make new clips:** open this folder in Claude Code and say *"In template/src/scenes, make a scene like 15_ch3_volume-permissions but for [topic]; time the reveals to this narration: …; render stills, then 4K."*
+**Fastest way to make new clips:** give Claude `template/SCENE_GUIDE.md` and your narration and ask
+for a scene file, e.g. *"Write scenes like 15_ch3_volume-permissions but for [topic]; time the
+reveals to this narration: …"*. Then `motion watch` the file while you tweak it.
+
+**Building from source** (`template/`): `cargo build --release` → `target/release/motion`.
+`cargo build --release --no-default-features` leaves out the bundled x264 (then MP4 needs ffmpeg).
 
 ## Licenses
 
-- **Fonts:** Inter and JetBrains Mono, SIL Open Font License 1.1 (in `template/fonts/`). Free for commercial video.
+- **Fonts:** Inter, JetBrains Mono and Liberation Sans, SIL Open Font License 1.1 (in `template/fonts/`). Free for commercial video.
+- **x264** (`template/vendor/`, compiled into `motion` by default): GPL-2.0. A `motion` binary built with it is GPL-licensed; the videos you render with it are yours.
 - **Everything else** was made for CodeOps HQ. Use it however you like.
