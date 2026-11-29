@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Number expressions in scene files: `"$x0 + $w + 8"`, `"max($a, 2) * 3"`, `"-($h / 2)"`.
 //! Variables come from the file's and the scene's `vars` (resolved lazily, so their order does not
 //! matter; cycles are reported) plus the built-ins `$W` and `$H`.

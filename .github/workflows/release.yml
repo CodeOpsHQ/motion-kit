@@ -56,7 +56,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { merge-multiple: true }
+        with: { merge-multiple: true, path: dist }
+      # the binaries include x264 (GPL-2.0-or-later): ship the license texts with them
+      - run: |
+          cp LICENSE dist/LICENSE-MIT.txt
+          cp template/vendor/COPYING dist/LICENSE-x264-GPL-2.0.txt
       - uses: softprops/action-gh-release@v2
-        with: { files: "motion-*" }
+        with:
+          files: dist/*
+          body: |
+            `motion` binaries for Linux (static, x86_64), macOS (Apple silicon) and Windows (x86_64).
+
+            **License:** the project is MIT (`LICENSE-MIT.txt`). These binaries include the x264
+            encoder, so each binary as a whole is distributed under GPL-2.0-or-later
+            (`LICENSE-x264-GPL-2.0.txt`). The complete corresponding source is the source code
+            archive of this release (x264 is in `template/vendor/`).

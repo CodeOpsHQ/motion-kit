@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Writing rendered frames: MP4 (H.264), MOV (ProRes 4444 with alpha), WebM (VP9 with alpha),
 //! PNG sequences and single PNGs.
 //!

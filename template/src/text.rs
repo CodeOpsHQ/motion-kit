@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Rich text: a tiny HTML-ish markup parser and a CSS-like line layout.
 //!
 //! Supported markup (all the scenes need): `<span class="g o b w gr mono">`,

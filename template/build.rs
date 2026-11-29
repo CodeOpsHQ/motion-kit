@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Builds the bundled x264 encoder (feature `builtin-x264`, on by default) from the vendored
 //! source in vendor/, plus a small C shim (src/x264_shim.c) that the Rust code calls.
 //!

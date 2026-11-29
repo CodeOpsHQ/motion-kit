@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Brand palette (see BRAND.md) and canvas size, set per scene file at run time.
 //! The defaults are the CodeOps HQ colors and 1920x1080.
 use crate::paint::{Rgba, hex};

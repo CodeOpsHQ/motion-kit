@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The animated stage background: navy radial gradient, drifting 60 px grid (masked toward the
 //! edges) and a soft green glow. Seamless 16 s loop, same formulas as engine.html.
 //!

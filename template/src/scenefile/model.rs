@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The scene file data model, shared by the YAML, TOML and RON syntaxes. Doc comments here become
 //! descriptions in the JSON Schema (`motion schema`), so they are written for scene authors.
 use indexmap::IndexMap;

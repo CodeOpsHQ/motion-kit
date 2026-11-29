@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! A small MP4 (ISO BMFF) writer for one H.264 video track, used with the built-in encoder.
 //! Samples are spooled to a temporary file while encoding; `finish` writes ftyp + moov + mdat
 //! (moov first = "faststart", so playback can begin before the whole file is downloaded).

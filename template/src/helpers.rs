@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Scene building blocks (`txt`, `node`, `arrow`, …), ported from the original engine.html helpers.
 //! Scene files (src/scenefile) call these; options use a chainable builder `o().size(56).at(1.6).left()`.
 #![allow(dead_code)]

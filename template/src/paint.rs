@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Colors, rounded-rect paths and blur: the low-level drawing pieces.
 use tiny_skia::{Color, FillRule, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Shader, Transform};
 

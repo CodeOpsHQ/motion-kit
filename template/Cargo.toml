@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "CodeOps HQ motion graphics: scene files (YAML/TOML/RON) rendered to video or PNG (no browser)"
 publish = false
-license = "GPL-2.0-or-later"  # because of the bundled x264; build with --no-default-features to leave it out
+license = "MIT AND GPL-2.0-or-later"  # our code is MIT; the bundled x264 (vendor/, feature builtin-x264) is GPL-2.0-or-later, which makes default binaries GPL as a whole
 
 [[bin]]
 name = "motion"

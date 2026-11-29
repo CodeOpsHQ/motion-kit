@@ -128,6 +128,10 @@ reveals to this narration: …"*. Then `motion watch` the file while you tweak i
 
 ## Licenses
 
+- **This project** (code, scene files, docs, backgrounds, intro pieces): [MIT](LICENSE).
+- **x264** (`template/vendor/`, compiled into `motion` by default): [GPL-2.0-or-later](template/vendor/COPYING).
+  A `motion` binary built with it (including the release downloads) is GPL-licensed as a whole;
+  the repository is its source. `cargo build --release --no-default-features` gives a binary
+  without x264 (MIT + fonts only; MP4 output then needs ffmpeg).
 - **Fonts:** Inter, JetBrains Mono and Liberation Sans, SIL Open Font License 1.1 (in `template/fonts/`). Free for commercial video.
-- **x264** (`template/vendor/`, compiled into `motion` by default): GPL-2.0. A `motion` binary built with it is GPL-licensed; the videos you render with it are yours.
-- **Everything else** was made for CodeOps HQ. Use it however you like.
+- **Your videos** rendered with `motion` are yours; none of these licenses apply to them.

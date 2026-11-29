@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The bundled x264 encoder (built by build.rs from vendor/, called through src/x264_shim.c).
 use anyhow::{Result, bail};
 use std::ffi::{CString, c_char, c_float, c_int, c_void};

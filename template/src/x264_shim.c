@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Minimal C shim over x264 so the Rust side needs no knowledge of x264's struct layouts.
  * Settings match the ffmpeg command used for MP4 output: preset, CRF, High profile, BT.601
  * (bt470bg) limited-range VUI, MP4-style length-prefixed NAL units, SPS/PPS kept out of band. */

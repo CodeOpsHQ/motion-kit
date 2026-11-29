@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Scene model (elements, primitives, animations), sprite building and per-frame compositing.
 //!
 //! Each element is drawn once into its own sprite at output resolution. A frame is then just

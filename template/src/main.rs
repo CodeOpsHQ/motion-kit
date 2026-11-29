@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! CodeOps HQ motion: render scene files (YAML / TOML / RON) to video or PNG. No browser needed.
 //!
 //!   motion render podman.yaml out                    -> every scene, MP4

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Font loading, weight matching, fallback, shaping and glyph outlines.
 //!
 //! Inter and JetBrains Mono are embedded in the binary (from ./fonts); a scene file can replace

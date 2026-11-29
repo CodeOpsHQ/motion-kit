@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Scene file -> renderable scenes, by calling the same helpers the Rust scenes used.
 use super::Palette;
 use super::expr::Env;

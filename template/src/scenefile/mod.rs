@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Scene files: YAML, TOML or RON (picked by extension), one data model (`model.rs`), number
 //! expressions (`expr.rs`), and the builder that turns them into renderable scenes (`build.rs`).
 mod build;
