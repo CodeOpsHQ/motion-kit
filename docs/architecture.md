@@ -1,0 +1,99 @@
+# How motion works
+
+`motion` is a single Rust program, about 5,000 lines in [`template/src/`](../template/src). It
+replaced a Node + headless Chrome pipeline that rendered HTML pages frame by frame, and it is
+carefully matched to those old renders, so new clips look identical to the existing videos.
+
+```
+scene file (YAML / TOML / RON)
+   │  scenefile/mod.rs     parse by extension → one serde model (scenefile/model.rs)
+   │  scenefile/expr.rs    evaluate "$x0 + $w / 2" expressions, $W/$H, cycle detection
+   ▼
+scenefile/build.rs         theme, canvas, fonts, background options; each element → helpers
+   ▼
+helpers.rs                 the building blocks: txt, node, card, chip, codebox, arrow, …
+   ▼
+scene.rs                   sprites (pre-rendered layers) + animation tracks per element
+   │  text.rs              markup parser, line layout with CSS-like metrics
+   │  fonts.rs             embedded fonts, rustybuzz shaping, glyph outlines, fallbacks
+   │  paint.rs             tiny-skia paths, rounded rects, blur, colors
+   ▼
+per frame (rayon, all cores):  background.rs draws the stage → sprites composited at time t
+   ▼
+output.rs                  frame → YUV/RGBA → sink:
+                             ffmpeg pipe · x264.rs (+ x264_shim.c) · openh264.rs · PNG
+   ▼
+mp4mux.rs                  MP4 writer for the built-in encoders (faststart, avcC, ctts, colr)
+```
+
+## Rendering
+
+- **Sprites.** Each element is rendered once into a pre-multiplied RGBA sprite at the output scale
+  (text, boxes, shadows and glows). A frame is then just the background plus sprites composited with
+  per-element opacity and transforms: slide, scale, wipe clip. That keeps frame rendering cheap.
+- **Parallelism.** Frames are rendered in batches across all cores with rayon. A writer thread
+  feeds the encoder in order, and buffers are recycled between batches.
+- **Background.** A navy radial gradient, a drifting 60 px grid masked toward the edges, and a soft
+  green glow, all computed per frame. The drift speeds tie to the grid size, so 16 s loops are
+  seamless.
+
+## Matching Chrome
+
+The old videos were rendered by Chrome. To make new clips indistinguishable, several of Chrome's
+(Blink/Skia) behaviors are reproduced. They were fitted against the old 4K renders and a lossless
+Chrome screenshot:
+
+- **Text metrics.** Ascent and descent are rounded at the CSS font size, the half-leading is floored
+  and baselines are snapped to whole CSS pixels. Inter gets a one-pixel descent/ascent adjustment at
+  2× scale. Text is shaped across color spans and whole lines.
+- **Dashed borders.** Blink's dash pattern: dash 2w, gap 1w, with the gap adjusted to fit the closed
+  path evenly, starting at the top-left and going clockwise.
+- **Background.** Skia's 8×8 ordered dither on the gradient, an 8-bit pre-multiplied grid with
+  truncating compositing, and the glow as a dithered layer composited at its sub-pixel position.
+- **Fallback glyphs.** Arrows come from Inter 4.1 and the block cursor `▌` from Liberation Sans,
+  as they did in Chrome.
+
+The details are documented in comments in `text.rs`, `scene.rs` and `background.rs`.
+
+## Scene files
+
+- **One model, three syntaxes.** `scenefile/model.rs` defines the file as serde types. YAML
+  (serde_norway), TOML (toml) and RON (ron) all deserialize into it.
+- **Strict parsing.** `deny_unknown_fields` everywhere. Errors keep the parser's line and column,
+  and `scenefile/mod.rs` adds "did you mean" suggestions based on edit distance.
+- **Expressions.** `scenefile/expr.rs` is a small recursive-descent evaluator. Variables are
+  resolved lazily, so their order doesn't matter, and loops are detected.
+- **Schema.** `schemars` derives the JSON Schema from the same model. `motion schema` prints it, and
+  a test fails if `scene.schema.json` is out of date. `motion elements` also reads it.
+- **Runtime state.** The theme (palette), the extra color names, the canvas size and the fonts are
+  set once per loaded file, so watch mode can reload a changed file, fonts included.
+
+## Encoders and outputs
+
+- `output.rs` turns each frame into I420 (BT.601 limited range) for H.264, or into un-premultiplied
+  RGBA for alpha formats, and hands it to a **sink**: an ffmpeg pipe, x264, OpenH264 or PNG files.
+- **x264** is built from the vendored source by `build.rs` (configure + make, with nasm when
+  available) and called through a small C shim, so the Rust code needs no knowledge of x264's
+  struct layouts.
+- **OpenH264** comes from the `openh264` crate, compiled from source. Its Annex-B output is
+  converted to length-prefixed MP4 samples, with SPS/PPS moved into `avcC`.
+- **`mp4mux.rs`** writes `ftyp`, `moov` (first, for faststart) and a 64-bit `mdat`. Samples are
+  spooled to a temporary file while encoding. It also writes an edit list that hides the B-frame
+  delay, and an `nclx` color box.
+
+## Regression check
+
+The rendering is deterministic, so any change that is not meant to alter the pictures can be checked
+byte for byte with [`template/tools/golden.sh`](../template/tools/golden.sh):
+
+```bash
+cd template
+cargo build --release && tools/golden.sh render target/release/motion /tmp/before
+# ... make your change ...
+cargo build --release && tools/golden.sh render target/release/motion /tmp/after
+tools/golden.sh compare /tmp/before /tmp/after        # must print "0 of 198 stills differ"
+SCALE=2 tools/golden.sh render ...                    # the same at 4K
+```
+
+It renders every scene of `scenes/*.yaml` at 6 moments. Every refactor of `motion` so far kept all
+stills byte-identical.

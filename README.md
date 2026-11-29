@@ -1,137 +1,205 @@
-# CodeOps HQ — Motion Kit
+# CodeOps HQ Motion Kit
 
-The look from the Podman video, packaged for reuse: an animated background, a frame for screen recordings, and the template that generated every diagram and card.
+**The motion graphics of the CodeOps HQ YouTube channel, as a reusable kit.** Write a scene file, get
+broadcast-ready clips: chapter cards, diagrams, terminal boxes, recaps and end screens. All rendered
+by one fast native program, with no browser, no Node and no video editor templates.
 
-```
-CodeOps-HQ-Motion-Kit/
-├── backgrounds/             ready-to-use files (no setup needed)
-│   ├── codeops-bg-loop-4k.mp4            animated background, 16 s seamless loop, 3840×2160
-│   ├── codeops-bg-loop-1080p.mp4         same, 1920×1080
-│   ├── codeops-bg-still-4k.png           still version (thumbnails, slides, end screens)
-│   ├── codeops-bg-frame-loop-4k.mp4      background + rounded frame for screen recordings (16 s loop)
-│   ├── codeops-bg-frame-loop-1080p.mp4
-│   ├── codeops-bg-frame-still-4k.png
-│   ├── codeops-recording-mask-4k.png     rounded-corner mask for the recording (3120×1755)
-│   └── codeops-recording-mask-1080p.png  (1560×878)
-├── frame-recording.sh       puts any screen recording into the frame, one command
-├── intro/                   the 4K channel intro: ANY length, 6 swappable sounds (make-intro.sh), loopable pieces, source (see intro/README.md)
-├── template/                the motion-graphics renderer (Rust; write a scene file → render clips)
-│   ├── scenes/podman.yaml   all 30 Podman-video scenes: the example to copy
-│   ├── scenes/kit.yaml      the background loops
-│   ├── examples/            the same demo in YAML / TOML / RON, a vertical Shorts example
-│   ├── SCENE_GUIDE.md       every element and option; paste it into Claude to write new scenes
-│   ├── scene.schema.json    JSON Schema (editor autocomplete + checking)
-│   ├── src/                 the renderer (text layout, sprites, animation, encoders)
-│   ├── vendor/              x264 source, compiled into the binary (GPL-2.0)
-│   └── fonts/               Inter, JetBrains Mono, Liberation Sans (SIL OFL; embedded in the binary)
-├── BRAND.md                 colors, fonts, sizes, motion rules
-└── README.md
-```
+[![build](https://github.com/CodeOpsHQ/motion-kit/actions/workflows/release.yml/badge.svg)](https://github.com/CodeOpsHQ/motion-kit/actions/workflows/release.yml)
+[![release](https://img.shields.io/github/v/release/CodeOpsHQ/motion-kit?include_prereleases&label=release)](https://github.com/CodeOpsHQ/motion-kit/releases)
+[![license: MIT](https://img.shields.io/badge/license-MIT-3DDC84)](LICENSE)
+[![Rust](https://img.shields.io/badge/made_with-Rust-orange)](template/)
+
+![Scenes from the Podman video, rendered by motion](docs/images/hero.webp)
+
+<sub>Four scenes from the Podman video, rendered by `motion` from
+[`template/scenes/podman.yaml`](template/scenes/podman.yaml).</sub>
 
 ---
 
-## 1. Use the background (no setup)
+## Contents
 
-- **In your editor:** put `codeops-bg-loop-4k.mp4` on the lowest track and loop it. The loop is seamless, so it repeats every 16 s with no visible jump. Put text, logos or footage on top.
-- **Still image:** `codeops-bg-still-4k.png` for thumbnails, slides, or as an end-screen background.
+- [What's in the kit](#whats-in-the-kit)
+- [Features](#features)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Documentation](#documentation)
+- [Project layout](#project-layout)
+- [Contributing](#contributing)
+- [License](#license)
 
-## 2. Put a screen recording in the frame (one command)
+## What's in the kit
+
+| | What it is | Needs |
+|---|---|---|
+| **[`motion`](template/)** | The renderer: scene file in, video clips out | nothing (single binary) |
+| **[Backgrounds](docs/background-and-frame.md)** | Seamless 16 s animated background loops (4K/1080p), stills, a rounded frame for screen recordings | nothing |
+| **[`frame-recording.sh`](docs/background-and-frame.md#put-a-screen-recording-in-the-frame)** | Puts any screen recording into the branded frame, in one command | ffmpeg |
+| **[Channel intro](docs/intro.md)** | The 4K search-bar intro: any length, 6 swappable sounds | ffmpeg |
+| **[Brand guide](BRAND.md)** | Colors, fonts, sizes and motion rules | – |
+
+## Features
+
+- **Scene files in YAML, TOML or RON.** One file per video and one clip per scene. Variables and
+  math in any number (`x: "$x0 + $w / 2"`).
+- **16 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
+  code boxes, code windows, chips, icons, numbered circles, bars, spinners, chapter cards and more.
+- **Pixel-matched to the original Chrome-based renders,** so new clips sit seamlessly next to old
+  ones.
+- **Every output you need:** H.264 MP4, transparent ProRes 4444 `.mov` and VP9 `.webm` overlays, PNG
+  sequences, stills, any canvas size (vertical Shorts too), any fps, 4K.
+- **Standalone.** Fonts and two H.264 encoders (x264 and Cisco's OpenH264) are compiled in, and
+  ffmpeg is used when present. The release binaries are single files for Linux (static), macOS and
+  Windows.
+- **Fast.** Rendering is parallel and native: the whole 7-minute Podman video (30 scenes, 1080p)
+  renders in about 3.5 minutes.
+- **Hard to get wrong.** Strict validation with line numbers and "did you mean" suggestions. A
+  JSON Schema gives editor autocomplete, and `motion watch` shows a live preview while you edit.
+- **Themeable.** Recolor the palette, restyle or remove the background, and bring your own fonts,
+  per file.
+- **Made for writing with AI.** [`SCENE_GUIDE.md`](template/SCENE_GUIDE.md) is a ready-made prompt
+  kit: paste it into Claude with your narration and get a scene file back.
+
+## Install
+
+**Download** the binary for your platform from the
+[latest release](https://github.com/CodeOpsHQ/motion-kit/releases). It's a single file with nothing
+else to install:
+
+| Platform | File |
+|---|---|
+| Linux x86_64 (static, any distro) | `motion-linux-x86_64` |
+| macOS (Apple silicon) | `motion-macos-arm64` |
+| Windows x86_64 | `motion-windows-x86_64.exe` |
 
 ```bash
-chmod +x frame-recording.sh
-./frame-recording.sh my-recording.mp4 my-recording-framed.mp4              # whole clip, 4K
-./frame-recording.sh my-recording.mp4 cut.mp4 24.6 4.7                     # 4.7 s from 24.6 s
-./frame-recording.sh my-recording.mp4 cut-1080.mp4 0 10 1080               # 1080p
+chmod +x motion-linux-x86_64 && sudo mv motion-linux-x86_64 /usr/local/bin/motion
+motion --version        # motion 0.1.0 (built-in encoders: x264, openh264)
 ```
 
-This is exactly how the PR-1 to PR-4 inserts in the partner segment were made.
-
-**Blur something private first** (a token, a repo URL…). Blur a box `w×h` at `x,y` of the original recording, from second `T` onward:
+**Or build it** with [Rust](https://rustup.rs), a C/C++ compiler, make and (optionally) nasm:
 
 ```bash
-ffmpeg -i in.mp4 -filter_complex "[0:v]split[a][b];[b]crop=800:120:1430:1615,boxblur=22:3[bl];[a][bl]overlay=1430:1615:enable='gte(t,26.9)'" -c:a copy blurred.mp4
-``` If you'd rather do it by hand in your editor: put `codeops-bg-frame-loop-4k.mp4` underneath, scale your recording to **3120×1755**, place it at **x=360, y=260**, and use `codeops-recording-mask-4k.png` as a track matte (rounded corners).
-
-## 3. Make new diagrams and cards (the template)
-
-`motion` is one Rust program that reads a **scene file** and renders it: no browser, no Node, and
-no recompiling for new videos. Fonts and an H.264 encoder are built in; ffmpeg is used when it is
-installed (and needed only for the transparent `mov` / `webm` formats).
-
-**Install once** (needs [Rust](https://rustup.rs), a C compiler and make; `nasm` makes the built-in
-encoder much faster: `sudo dnf install nasm`):
-
-```bash
-cargo install --path template          # puts `motion` on your PATH (~/.cargo/bin)
+cargo install --git https://github.com/CodeOpsHQ/motion-kit codeops-motion
 ```
 
-**Render:**
+See [docs/building.md](docs/building.md) for requirements per OS, the static Linux build and build
+options.
 
-```bash
-motion render scenes/podman.yaml out              # every scene → out/*.mp4 (1080p)
-motion render scenes/podman.yaml out 05_,15_ --4k # two scenes (name prefixes), 3840×2160
-motion render scenes/podman.yaml out 05_ --transparent         # no background, alpha → .mov (ProRes 4444)
-motion render scenes/podman.yaml out 05_ --format webm --transparent   # VP9 with alpha
-motion render scenes/podman.yaml out 05_ --format png          # numbered PNG frames
-motion still  scenes/podman.yaml stills           # one PNG per scene (end state), < 1 s
-motion still  scenes/podman.yaml stills 15_ --at 6   # PNG at t = 6 s
-motion watch  scenes/podman.yaml 15_ --at 6       # re-renders preview/15_….png on every save
-motion list   scenes/podman.yaml                  # scenes and lengths
-motion check  scenes/podman.yaml                  # validate only
-```
+## Quick start
 
-Existing outputs are skipped (`--force` re-renders). `--encoder ffmpeg|x264` picks the MP4
-encoder (default: ffmpeg if installed, else the built-in x264). `-j N` limits CPU threads.
-
-**Scene files** can be YAML, TOML or RON (by extension); `examples/demo.*` shows the same scenes in
-all three. A scene is a name, a length and a list of elements:
+Save this as `hello.yaml` (it's also in [`template/examples/hello.yaml`](template/examples/hello.yaml)):
 
 ```yaml
 scenes:
-  - name: 26_ch5_linger
-    dur: 10
+  - name: hello
+    dur: 6
+    vars: { y: 330, w: 420, h: 170 }
     elements:
-      - label: "05 · QUADLETS"
-      - title: { text: "Last step", y: 100, size: 88 }
-      - codebox: { x: 260, y: 300, w: 1400, h: 160, text: '<span class="g">$</span>&nbsp;<span class="w">loginctl enable-linger $USER</span>', size: 66, in: 0.8, anim: wipe, dur: 1.2, color: g }
-      - icon: { kind: check, x: 260, y: 600, size: 72, in: 2.4, anim: pop }
-      - text: { x: 365, y: 600, text: "Your user services start at boot", size: 58, weight: 800, in: 2.4, anim: left }
+      - label: "00 · QUICK START"
+      - title: { text: "Scene file → video", size: 88 }
+      - node: { x: 160, y: "$y", w: "$w", h: "$h", title: "hello.yaml", sub: "what you write", color: w, in: 0.6 }
+      - node: { x: 750, y: "$y", w: "$w", h: "$h", title: "motion", sub: "renders it", color: b, in: 1.6 }
+      - node: { x: 1340, y: "$y", w: "$w", h: "$h", title: "hello.mp4", sub: "ready to edit", color: g, in: 2.6, glow: true }
+      - arrow: { from: [595, "$y + $h / 2"], to: [735, "$y + $h / 2"], color: b, in: 1.2 }
+      - arrow: { from: [1185, "$y + $h / 2"], to: [1325, "$y + $h / 2"], color: g, in: 2.2 }
+      - codebox: { x: 360, y: 680, w: 1200, h: 110, text: '<span class="g">$</span>&nbsp;<span class="w">motion render hello.yaml out</span>', size: 44, in: 3.4, anim: wipe }
 ```
 
-| Element | What it draws |
+Render it:
+
+```bash
+motion render hello.yaml out           # -> out/hello.mp4 (1920x1080, 30 fps, 6 s)
+```
+
+![The quick-start scene](docs/images/quickstart.webp)
+
+Each element appears at its `in` time with an entrance animation. The arrows draw themselves, and
+the code box types itself out (`anim: wipe`). Change a number, save, and see the result instantly with:
+
+```bash
+motion watch hello.yaml --at 6         # re-renders preview/hello.png on every save
+```
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| `title` · `text` · `label` | headlines, text (with `<span class="g">` markup), the top-left section label |
-| `node` | the rounded boxes in the diagrams |
-| `arrow` (`from`/`to` or `points`) · `line` | arrows and lines that draw themselves |
-| `codebox` · `window` | terminal / code lines, a code window with a title bar |
-| `chip` · `icon` (check / cross / warn) · `number` | badges, ✓ / ✗ / ⚠ icons, numbered circles |
-| `card` · `box` · `bar` · `strike` · `spinner` | panels, generic boxes, growing bars, strike-throughs, a spinner |
-| scene-level `chapter: { n, title, sub }` | the chapter title cards |
+| `motion render <file> <out> [scenes]` | Render scenes to MP4 / MOV / WebM / PNG frames (`--4k`, `--transparent`, `--format`, `--encoder`) |
+| `motion still <file> <out> [scenes]` | One PNG per scene (end state, or `--at SECONDS`) |
+| `motion watch <file> [scenes]` | Live PNG preview, re-rendered on every save |
+| `motion list <file>` | Scenes and their lengths |
+| `motion check <file>` | Validate without rendering |
+| `motion elements [name]` | Element reference in the terminal |
+| `motion schema` | JSON Schema for editor autocomplete |
 
-`in: 2.4` means "appear 2.4 s into the clip": match it to the narration. Animations: `up` (default),
-`left`, `pop`, `fade`, `wipe` (typing effect); arrows draw themselves. Any number can use variables
-and math: `vars: { x0: 330 }` then `x: "$x0 + 405"`. Settings at the top of a file: `size`
-(e.g. `1080x1920` for Shorts), `fps`, `colors` (override or add palette names), `background`
-(grid / glow on or off, colors, base gradient or `none`) and `fonts` (your own font files). All of it
-is in **[template/SCENE_GUIDE.md](template/SCENE_GUIDE.md)**.
+`motion --help` and `motion help <command>` print the full manual with examples; it is also in
+[docs/cli.md](docs/cli.md). Scenes are selected by name prefix: `motion render podman.yaml out 05_,15_`.
 
-Mistakes are reported with the line and a suggestion, e.g.
-`unknown field `colr` … (did you mean `color`?)`. For autocomplete in VS Code, keep the first line
-`# yaml-language-server: $schema=../scene.schema.json` (YAML extension) or `#:schema ../scene.schema.json` (TOML, Taplo).
+## Documentation
 
-**Fastest way to make new clips:** give Claude `template/SCENE_GUIDE.md` and your narration and ask
-for a scene file, e.g. *"Write scenes like 15_ch3_volume-permissions but for [topic]; time the
-reveals to this narration: …"*. Then `motion watch` the file while you tweak it.
+| Guide | Contents |
+|---|---|
+| [Scene files](docs/scene-files.md) | Formats, settings, elements, timing, variables and math, colors, markup, errors, editor setup |
+| [Scene guide / prompt kit](template/SCENE_GUIDE.md) | Every element and field, brand rules, complete examples; paste it into Claude |
+| [Command-line reference](docs/cli.md) | Every command and option (generated from `--help`) |
+| [Outputs and encoders](docs/encoders-and-outputs.md) | Formats, transparency, x264 vs OpenH264 vs ffmpeg, color tags, licensing |
+| [Installing and building](docs/building.md) | Releases, Cargo, building per OS, static Linux binary, build options, CI |
+| [Background and frame](docs/background-and-frame.md) | Background loops, framing screen recordings, blurring private details |
+| [Channel intro](docs/intro.md) | The intro generator and its sounds |
+| [How motion works](docs/architecture.md) | Rendering pipeline, Chrome matching, encoders, regression check |
+| [Brand guide](BRAND.md) | Colors, fonts, sizes, motion rules |
 
-**Building from source** (`template/`): `cargo build --release` → `target/release/motion`.
-`cargo build --release --no-default-features` leaves out the bundled x264 (then MP4 needs ffmpeg).
+## Project layout
 
-## Licenses
+```
+motion-kit/
+├── template/                  motion, the renderer (Rust)
+│   ├── src/                   renderer, scene-file parser, encoders (overview: docs/architecture.md)
+│   ├── scenes/podman.yaml     all 30 scenes of the Podman video: the reference example
+│   ├── scenes/kit.yaml        the background loops
+│   ├── examples/              hello, the same demo in YAML / TOML / RON, a vertical Short
+│   ├── SCENE_GUIDE.md         element reference and prompt kit
+│   ├── scene.schema.json      JSON Schema for editors
+│   ├── fonts/                 Inter, JetBrains Mono, Liberation Sans (embedded; SIL OFL)
+│   ├── vendor/                x264 source (GPL-2.0-or-later), compiled in
+│   ├── licenses/              third-party license texts
+│   ├── tools/                 golden-still regression check, musl C++ wrapper
+│   └── build-static.sh        fully static Linux build
+├── backgrounds/               ready-made background loops, stills and masks
+├── intro/                     channel intro generator (make-intro.sh), pieces and sources
+├── frame-recording.sh         frame a screen recording in one command
+├── docs/                      documentation
+├── BRAND.md                   visual style guide
+└── LICENSE
+```
 
-- **This project** (code, scene files, docs, backgrounds, intro pieces): [MIT](LICENSE).
-- **x264** (`template/vendor/`, compiled into `motion` by default): [GPL-2.0-or-later](template/vendor/COPYING).
-  A `motion` binary built with it (including the release downloads) is GPL-licensed as a whole;
-  the repository is its source. `cargo build --release --no-default-features` gives a binary
-  without x264 (MIT + fonts only; MP4 output then needs ffmpeg).
-- **Fonts:** Inter, JetBrains Mono and Liberation Sans, SIL Open Font License 1.1 (in `template/fonts/`). Free for commercial video.
-- **Your videos** rendered with `motion` are yours; none of these licenses apply to them.
+## Contributing
+
+Issues and pull requests are welcome. Before sending a change to the renderer:
+
+```bash
+cd template
+cargo test --release && cargo clippy --release --all-targets
+tools/golden.sh render target/release/motion /tmp/before   # on main
+tools/golden.sh render target/release/motion /tmp/after    # with your change
+tools/golden.sh compare /tmp/before /tmp/after             # changes to pictures must be intended
+```
+
+If you change the scene-file model, regenerate `scene.schema.json` with `motion schema`. If you
+change help text, regenerate `docs/cli.md` with `docs/gen-cli.sh`. More in
+[docs/building.md](docs/building.md#tests-and-checks).
+
+## License
+
+| Part | License |
+|---|---|
+| This project: code, scene files, docs, backgrounds, intro | [MIT](LICENSE) |
+| x264 (`template/vendor/`, built in by default) | [GPL-2.0-or-later](template/vendor/COPYING) |
+| OpenH264 (built in by default) | [BSD-2-Clause](template/licenses/openh264-BSD-2.txt) |
+| Fonts: Inter, JetBrains Mono, Liberation Sans | SIL Open Font License 1.1 ([template/fonts/](template/fonts/)) |
+
+Because x264 is GPL, a `motion` binary built with it (including the release downloads) is
+distributed under GPL-2.0-or-later as a whole; this repository is its source. To build without any
+GPL code, use `cargo build --release --no-default-features --features builtin-openh264`.
+**The videos you render are yours:** none of these licenses apply to them.

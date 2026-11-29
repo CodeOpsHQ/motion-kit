@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../scene.schema.json
+# The quick-start example from the README:  motion render examples/hello.yaml out
+scenes:
+  - name: hello
+    dur: 6
+    vars: { y: 330, w: 420, h: 170 }
+    elements:
+      - label: "00 · QUICK START"
+      - title: { text: "Scene file → video", size: 88 }
+      - node: { x: 160, y: "$y", w: "$w", h: "$h", title: "hello.yaml", sub: "what you write", color: w, in: 0.6 }
+      - node: { x: 750, y: "$y", w: "$w", h: "$h", title: "motion", sub: "renders it", color: b, in: 1.6 }
+      - node: { x: 1340, y: "$y", w: "$w", h: "$h", title: "hello.mp4", sub: "ready to edit", color: g, in: 2.6, glow: true }
+      - arrow: { from: [595, "$y + $h / 2"], to: [735, "$y + $h / 2"], color: b, in: 1.2 }
+      - arrow: { from: [1185, "$y + $h / 2"], to: [1325, "$y + $h / 2"], color: g, in: 2.2 }
+      - codebox: { x: 360, y: 680, w: 1200, h: 110, text: '<span class="g">$</span>&nbsp;<span class="w">motion render hello.yaml out</span>', size: 44, in: 3.4, anim: wipe }
