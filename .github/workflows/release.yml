@@ -1,92 +1,301 @@
-# Builds `motion` for Linux (static), macOS and Windows on every push to main and on tags.
-# A tag like v1.0.0 also creates a GitHub release with the three binaries attached.
+# Builds motion for Linux (glibc + static musl), macOS (Apple silicon, Intel, universal) and
+# Windows (x86_64, ARM64) on every push, tests each build, packages it and runs the installer
+# against the package. A tag like v0.1.0 also publishes a GitHub release with all archives,
+# SHA256SUMS and the install scripts, then installs from that release on each OS.
 name: build motion
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  linux-static:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: template } }
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y musl-tools nasm g++
+      - name: shellcheck the scripts
+        run: shellcheck install.sh template/build-static.sh template/tools/*.sh template/tools/musl-g++ docs/gen-cli.sh
+      - id: v
+        run: |
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' template/Cargo.toml | head -n 1)
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            [ "${GITHUB_REF_NAME}" = "v$crate" ] || { echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml version $crate"; exit 1; }
+            v="${GITHUB_REF_NAME}"
+          else
+            v="v$crate-dev.${GITHUB_SHA::7}"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "version: $v"
+
+  linux:
+    needs: version
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # glibc builds (the default on Linux); built on Ubuntu 22.04 = glibc 2.35, so they run on
+          # every distro with glibc >= 2.35
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, libc: gnu }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, libc: gnu }
+          # fully static builds: any Linux, including Alpine and older distros
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04, libc: musl }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, libc: musl }
+    defaults: { run: { working-directory: template } }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y nasm g++ ${{ matrix.libc == 'musl' && 'musl-tools' || '' }}
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: x86_64-unknown-linux-musl }
-      - run: ./build-static.sh
-      - run: cargo test --release
-      # the static binary must render MP4 with both built-in encoders and no ffmpeg
-      - run: |
-          for e in x264 openh264; do
-            PATH=/nonexistent target/x86_64-unknown-linux-musl/release/motion render examples/demo.yaml /tmp/smoke-$e demo_chapter --encoder $e
-          done
-      - run: cp target/x86_64-unknown-linux-musl/release/motion motion-linux-x86_64
+        with: { targets: "${{ matrix.target }}" }
+      - name: build
+        run: |
+          if [ "${{ matrix.libc }}" = musl ]; then
+            ./build-static.sh
+          else
+            cargo build --release --target ${{ matrix.target }}
+          fi
+          echo "BIN=$PWD/target/${{ matrix.target }}/release/motion" >> "$GITHUB_ENV"
+      # gnu: test the same target that was built; musl: tests run as a host (gnu) build
+      - run: cargo test --release ${{ matrix.libc == 'gnu' && format('--target {0}', matrix.target) || '' }}
+      - name: check dependencies
+        run: |
+          file "$BIN"
+          if [ "${{ matrix.libc }}" = musl ]; then
+            file "$BIN" | grep -q 'static' || { echo "::error::not a static binary"; exit 1; }
+          else
+            ldd "$BIN"
+            # only the C/C++ runtime libraries every glibc system has
+            if ldd "$BIN" | grep -v -E 'linux-vdso|ld-linux|libc\.so|libm\.so|libgcc_s\.so|libstdc\+\+\.so|libpthread\.so|libdl\.so' | grep -q '=>'; then
+              echo "::error::unexpected shared library dependency"; exit 1
+            fi
+            newest=$(objdump -T "$BIN" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+            echo "newest glibc symbol: $newest"
+            [ "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -n 1)" = GLIBC_2.35 ] || { echo "::error::needs glibc newer than 2.35"; exit 1; }
+          fi
+      - run: tools/ci-smoke.sh "$BIN"
+      - run: tools/package.sh ${{ matrix.target }} "$BIN" "$VERSION" dist
+      - name: installer round trip
+        run: tools/ci-install-test.sh dist "$VERSION" ${{ matrix.libc == 'musl' && '--libc musl' || '' }}
       - uses: actions/upload-artifact@v4
-        with: { name: motion-linux-x86_64, path: template/motion-linux-x86_64 }
+        with: { name: "dist-${{ matrix.target }}", path: template/dist/*, if-no-files-found: error }
 
   macos:
-    runs-on: macos-latest   # Apple silicon; x264 uses its own ARM assembly (no nasm needed)
+    needs: version
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
     defaults: { run: { working-directory: template } }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"   # macOS Big Sur and newer
     steps:
       - uses: actions/checkout@v4
+      - if: matrix.target == 'x86_64-apple-darwin'
+        run: brew install nasm   # x264's x86 assembly; ARM needs no extra tool
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release
-      - run: cargo test --release
-      - run: cp target/release/motion motion-macos-arm64
+        with: { targets: "${{ matrix.target }}" }
+      - name: build
+        run: |
+          cargo build --release --target ${{ matrix.target }}
+          echo "BIN=$PWD/target/${{ matrix.target }}/release/motion" >> "$GITHUB_ENV"
+      - run: cargo test --release --target ${{ matrix.target }}
+      - name: check dependencies
+        run: |
+          otool -L "$BIN"
+          if otool -L "$BIN" | tail -n +2 | grep -v -E '^\s*(/usr/lib/|/System/Library/)'; then
+            echo "::error::depends on a non-system library"; exit 1
+          fi
+      - run: tools/ci-smoke.sh "$BIN"
+      - run: tools/package.sh ${{ matrix.target }} "$BIN" "$VERSION" dist
+      - run: tools/ci-install-test.sh dist "$VERSION"
       - uses: actions/upload-artifact@v4
-        with: { name: motion-macos-arm64, path: template/motion-macos-arm64 }
+        with: { name: "dist-${{ matrix.target }}", path: template/dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: "bin-${{ matrix.target }}", path: "template/target/${{ matrix.target }}/release/motion", if-no-files-found: error }
+
+  macos-universal:
+    needs: [version, macos]
+    runs-on: macos-15
+    defaults: { run: { working-directory: template } }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bin-aarch64-apple-darwin, path: template/bin/arm64 }
+      - uses: actions/download-artifact@v4
+        with: { name: bin-x86_64-apple-darwin, path: template/bin/x86_64 }
+      - run: |
+          lipo -create -output motion bin/arm64/motion bin/x86_64/motion
+          chmod +x motion
+          lipo -info motion
+          lipo -info motion | grep -q 'x86_64 arm64\|arm64 x86_64' || exit 1
+      - run: tools/ci-smoke.sh "$PWD/motion"
+      - run: tools/package.sh universal-apple-darwin motion "$VERSION" dist
+      - uses: actions/upload-artifact@v4
+        with: { name: dist-universal-apple-darwin, path: template/dist/*, if-no-files-found: error }
 
   windows:
-    runs-on: windows-latest
+    needs: version
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-gnu
+            os: windows-latest
+            msystem: MINGW64
+            packages: make tar bzip2 zip mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-rust
+          - target: aarch64-pc-windows-gnullvm
+            os: windows-11-arm
+            msystem: CLANGARM64
+            packages: make tar bzip2 zip mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-rust
     defaults: { run: { shell: "msys2 {0}", working-directory: template } }
-    # the .exe must run alone: static C runtime and winpthreads, and OpenH264 built without
-    # libstdc++ (src/cxx_rt.c supplies operator new/delete), like the static Linux build
     env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # the .exe must run alone: static C runtime and winpthreads, and OpenH264 built without a
+      # C++ standard library (src/cxx_rt.c supplies operator new/delete), like the static Linux build
       RUSTFLAGS: "-C target-feature=+crt-static"
-      CXXFLAGS_x86_64_pc_windows_gnu: "-fno-exceptions -fno-rtti"
-      CXXSTDLIB_x86_64_pc_windows_gnu: ""
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
-          install: make tar bzip2 mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-rust
-      - run: cargo build --release
-      - run: cargo test --release
+          msystem: ${{ matrix.msystem }}
+          install: ${{ matrix.packages }}
+      - name: build and test
+        run: |
+          t=$(echo "${{ matrix.target }}" | tr - _)
+          export "CXXFLAGS_$t=-fno-exceptions -fno-rtti"
+          export "CXXSTDLIB_$t="
+          rustc -vV
+          cargo build --release
+          cargo test --release
       - name: check the exe needs no MinGW DLLs
         run: |
           ldd target/release/motion.exe
-          ! ldd target/release/motion.exe | grep -i mingw64
-      - run: cp target/release/motion.exe motion-windows-x86_64.exe
+          ! ldd target/release/motion.exe | grep -i -E '/(mingw64|clangarm64|ucrt64|clang64)/'
+      - run: tools/ci-smoke.sh "$PWD/target/release/motion.exe"
+      - run: tools/package.sh ${{ matrix.target }} target/release/motion.exe "$VERSION" dist
+      - name: installer round trip (install.ps1)
+        shell: pwsh
+        working-directory: template
+        run: |
+          $dist = (Resolve-Path dist).Path
+          $zip = Get-ChildItem $dist -Filter *.zip | Select-Object -First 1
+          "$((Get-FileHash -Algorithm SHA256 $zip.FullName).Hash.ToLower())  $($zip.Name)" | Set-Content (Join-Path $dist SHA256SUMS)
+          $env:MOTION_BASE_URL = $dist
+          $dir = Join-Path $env:RUNNER_TEMP 'motion-install-test'
+          & ../install.ps1 -Version $env:VERSION -Dir $dir
+          & (Join-Path $dir 'motion.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'installed motion.exe failed' }
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $dir) { throw 'not added to the user PATH' }
+          & ../install.ps1 -Uninstall -Dir $dir
+          if (Test-Path $dir) { throw 'uninstall left files behind' }
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw 'PATH entry not removed' }
+          Remove-Item (Join-Path $dist SHA256SUMS)
+          'installer round trip ok'
       - uses: actions/upload-artifact@v4
-        with: { name: motion-windows-x86_64, path: template/motion-windows-x86_64.exe }
+        with: { name: "dist-${{ matrix.target }}", path: template/dist/*, if-no-files-found: error }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-static, macos, windows]
-    runs-on: ubuntu-latest
+    needs: [version, linux, macos, macos-universal, windows]
+    runs-on: ubuntu-24.04
     permissions: { contents: write }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { merge-multiple: true, path: dist }
-      # the binaries include x264 (GPL-2.0-or-later): ship the license texts with them
-      - run: |
-          cp LICENSE dist/LICENSE-MIT.txt
-          cp template/vendor/COPYING dist/LICENSE-x264-GPL-2.0.txt
-          cp template/licenses/openh264-BSD-2.txt dist/LICENSE-openh264-BSD-2.txt
+        with: { pattern: "dist-*", merge-multiple: true, path: dist }
+      - name: checksums and install scripts
+        run: |
+          cp install.sh install.ps1 dist/
+          cd dist
+          sha256sum motion-* > SHA256SUMS
+          cat SHA256SUMS
+          [ "$(grep -c . SHA256SUMS)" -eq 9 ] || { echo "::error::expected 9 archives"; exit 1; }
+      - name: release notes
+        run: |
+          cat > notes.md <<EOF
+          ## Install
+
+          **Linux / macOS**
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | sh
+          \`\`\`
+          **Windows** (PowerShell)
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.ps1 | iex
+          \`\`\`
+          The scripts pick the right build, verify it against \`SHA256SUMS\` and install it for your user.
+
+          ## Downloads
+
+          | Platform | Archive |
+          |---|---|
+          | Linux x86_64 (glibc 2.35+, default) | \`motion-${VERSION}-x86_64-unknown-linux-gnu.tar.gz\` |
+          | Linux ARM64 (glibc 2.35+, default) | \`motion-${VERSION}-aarch64-unknown-linux-gnu.tar.gz\` |
+          | Linux x86_64, fully static (Alpine, older distros) | \`motion-${VERSION}-x86_64-unknown-linux-musl.tar.gz\` |
+          | Linux ARM64, fully static | \`motion-${VERSION}-aarch64-unknown-linux-musl.tar.gz\` |
+          | macOS Apple silicon | \`motion-${VERSION}-aarch64-apple-darwin.tar.gz\` |
+          | macOS Intel | \`motion-${VERSION}-x86_64-apple-darwin.tar.gz\` |
+          | macOS universal (both) | \`motion-${VERSION}-universal-apple-darwin.tar.gz\` |
+          | Windows x86_64 | \`motion-${VERSION}-x86_64-pc-windows-gnu.zip\` |
+          | Windows ARM64 | \`motion-${VERSION}-aarch64-pc-windows-gnullvm.zip\` |
+
+          Each archive holds the single \`motion\` binary (fonts and the x264 + OpenH264 encoders built in), a README and the license texts.
+
+          ## License
+
+          motion is MIT. These binaries include the x264 encoder, so each binary as a whole is distributed under GPL-2.0-or-later (\`LICENSE-x264-GPL-2.0.txt\`); they also include Cisco's OpenH264 compiled from source (BSD-2-Clause). The complete corresponding source is this release's source code archive (x264 is in \`template/vendor/\`). Videos you render are yours.
+          EOF
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          body: |
-            `motion` binaries for Linux (static, x86_64), macOS (Apple silicon) and Windows (x86_64).
+          body_path: notes.md
 
-            **License:** the project is MIT (`LICENSE-MIT.txt`). These binaries include the x264
-            encoder, so each binary as a whole is distributed under GPL-2.0-or-later
-            (`LICENSE-x264-GPL-2.0.txt`). They also include Cisco's OpenH264 encoder, compiled from
-            source (BSD-2-Clause, `LICENSE-openh264-BSD-2.txt`). The complete corresponding source is
-            the source code archive of this release (x264 is in `template/vendor/`).
+  verify-release:
+    # install from the published release with the real one-liners
+    needs: [version, release]
+    name: install from release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-latest]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - if: runner.os != 'Windows'
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${VERSION}/install.sh" | sh -s -- --version "$VERSION"
+          ~/.local/bin/motion --version
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${VERSION}/install.sh" | sh -s -- --uninstall
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $s = irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:VERSION/install.ps1"
+          & ([scriptblock]::Create($s)) -Version $env:VERSION
+          motion --version
+          & ([scriptblock]::Create($s)) -Uninstall
