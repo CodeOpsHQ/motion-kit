@@ -29,8 +29,11 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", prefix.join("lib").display());
     println!("cargo:rustc-link-lib=static=x264");
     let target = env::var("TARGET").unwrap();
-    if !target.contains("windows") {
+    if !target.contains("msvc") {
+        // x264 uses POSIX threads (winpthreads on MinGW)
         println!("cargo:rustc-link-lib=pthread");
+    }
+    if !target.contains("windows") {
         println!("cargo:rustc-link-lib=m");
     }
     if target.contains("linux") && !target.contains("musl") {

@@ -1,0 +1,62 @@
+# Builds `motion` for Linux (static), macOS and Windows on every push to main and on tags.
+# A tag like v1.0.0 also creates a GitHub release with the three binaries attached.
+name: build motion
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  linux-static:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: template } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools nasm
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
+      - run: CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl
+      - run: cargo test --release
+      - run: cp target/x86_64-unknown-linux-musl/release/motion motion-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with: { name: motion-linux-x86_64, path: template/motion-linux-x86_64 }
+
+  macos:
+    runs-on: macos-latest   # Apple silicon; x264 uses its own ARM assembly (no nasm needed)
+    defaults: { run: { working-directory: template } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - run: cargo test --release
+      - run: cp target/release/motion motion-macos-arm64
+      - uses: actions/upload-artifact@v4
+        with: { name: motion-macos-arm64, path: template/motion-macos-arm64 }
+
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: "msys2 {0}", working-directory: template } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make tar bzip2 mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-rust
+      - run: cargo build --release
+      - run: cargo test --release
+      - run: cp target/release/motion.exe motion-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: motion-windows-x86_64, path: template/motion-windows-x86_64.exe }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-static, macos, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with: { files: "motion-*" }
