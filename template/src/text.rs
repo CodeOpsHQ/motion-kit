@@ -18,7 +18,16 @@ pub fn set_scale(s: f32) {
     SCALE.store(s.to_bits(), Ordering::Relaxed);
 }
 
-fn scale() -> f32 {
+/// Floor glyph advances to whole device pixels at every scale (what Chrome 131 does for the
+/// intro's text; the scene renders were matched against an older Chrome that kept sub-pixel
+/// advances above 1x). Off by default.
+static DEVICE_ADVANCES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_device_advances(on: bool) {
+    DEVICE_ADVANCES.store(on, Ordering::Relaxed);
+}
+
+pub fn scale() -> f32 {
     f32::from_bits(SCALE.load(Ordering::Relaxed))
 }
 
@@ -296,7 +305,13 @@ fn shape_line(chars: &[(char, TStyle)]) -> Vec<SGlyph> {
                     tag_in: cst.tag_in,
                 },
                 ci: i + ci,
-                adv: if snap { adv.round() } else { adv } + st.ls,
+                adv: if snap {
+                    adv.round()
+                } else if DEVICE_ADVANCES.load(Ordering::Relaxed) {
+                    (adv * scale()).floor() / scale()
+                } else {
+                    adv
+                } + st.ls,
             });
         }
         i = j;

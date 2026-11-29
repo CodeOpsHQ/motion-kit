@@ -17,6 +17,9 @@ rustybuzz = "0.20"
 tiny-skia = "0.12"
 woff2-patched = "0.4"
 png = "0.18"
+claxon = "0.4"
+fast_image_resize = "6"
+miniz_oxide = "0.8"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -38,8 +41,12 @@ builtin-openh264 = ["dep:openh264"]
 
 [build-dependencies]
 cc = "1"
+miniz_oxide = "0.8"
 
+# Smaller, equally fast binary; none of these change the output (the golden stills stay identical).
 [profile.release]
 opt-level = 3
-lto = "thin"
-codegen-units = 4
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

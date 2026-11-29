@@ -133,6 +133,16 @@ static-initialization guards).
 On x86/x86_64 without `nasm`, x264 is built without assembly; `cargo` prints a warning. It still works,
 but encodes about 2× slower. ARM builds need no extra tool: the C compiler assembles x264's ARM code.
 
+## Binary size
+
+The release profile in `template/Cargo.toml` is set for a small binary with the same speed: fat
+LTO, one codegen unit, stripped symbols and `panic = "abort"` (opt-level stays 3). None of these
+change the output; the golden stills stay byte-identical. The embedded files are compressed
+losslessly: the intro sounds are FLAC (half the size of the WAVs, decoded bit-exact), the fallback
+TTF fonts are deflate-compressed at build time and restored byte for byte, and the logo PNG is
+recompressed with identical pixels. UPX is not used: it triggers antivirus false positives on
+Windows, breaks macOS code signing and slows every start.
+
 ## Tests and checks
 
 ```bash

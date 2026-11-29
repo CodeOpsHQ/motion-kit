@@ -1,8 +1,9 @@
 # CodeOps HQ Motion Kit
 
 **The motion graphics of the CodeOps HQ YouTube channel, as a reusable kit.** Write a scene file, get
-broadcast-ready clips: chapter cards, diagrams, terminal boxes, recaps and end screens. All rendered
-by one fast native program, with no browser, no Node and no video editor templates.
+broadcast-ready clips: chapter cards, diagrams, terminal boxes, recaps and end screens. Make the
+channel intro at any length, and put screen recordings into the branded frame. All of it comes from
+one fast native program, with no browser, no Node and no video editor templates.
 
 [![build](https://github.com/CodeOpsHQ/motion-kit/actions/workflows/release.yml/badge.svg)](https://github.com/CodeOpsHQ/motion-kit/actions/workflows/release.yml)
 [![release](https://img.shields.io/github/v/release/CodeOpsHQ/motion-kit?include_prereleases&label=release)](https://github.com/CodeOpsHQ/motion-kit/releases)
@@ -33,9 +34,10 @@ by one fast native program, with no browser, no Node and no video editor templat
 | | What it is | Needs |
 |---|---|---|
 | **[`motion`](template/)** | The renderer: scene file in, video clips out | nothing (single binary) |
-| **[Backgrounds](docs/background-and-frame.md)** | Seamless 16 s animated background loops (4K/1080p), stills, a rounded frame for screen recordings | nothing |
-| **[`frame-recording.sh`](docs/background-and-frame.md#put-a-screen-recording-in-the-frame)** | Puts any screen recording into the branded frame, in one command | ffmpeg |
-| **[Channel intro](docs/intro.md)** | The 4K search-bar intro: any length, 6 swappable sounds | ffmpeg |
+| **[Channel intro](docs/intro.md)** | `motion intro`: the 4K search-bar intro, any length, 6 built-in sounds | nothing (built into motion) |
+| **[Recording frame](docs/background-and-frame.md#put-a-screen-recording-in-the-frame)** | `motion frame`: puts any screen recording into the branded frame, in one command | nothing (built into motion) |
+| **[Backgrounds](docs/background-and-frame.md)** | Seamless 16 s animated background loops (4K/1080p), stills, masks: all rendered by motion | nothing |
+| **[Scripts](docs/intro.md#make-introsh)** | `make-intro.sh` and `frame-recording.sh`: the same intro and frame using ffmpeg | ffmpeg |
 | **[Brand guide](BRAND.md)** | Colors, fonts, sizes and motion rules | – |
 
 ## Features
@@ -48,9 +50,13 @@ by one fast native program, with no browser, no Node and no video editor templat
   ones.
 - **Every output you need:** H.264 MP4, transparent ProRes 4444 `.mov` and VP9 `.webm` overlays, PNG
   sequences, stills, any canvas size (vertical Shorts too), any fps, 4K.
-- **Standalone.** Fonts and two H.264 encoders (x264 and Cisco's OpenH264) are compiled in, and
-  ffmpeg is used when present. Release builds are single files for Linux (glibc or fully static),
-  macOS and Windows, on x86_64 and ARM64. A one-line installer is included.
+- **The channel intro and the recording frame built in.** `motion intro 12.5 --sound lofi` makes
+  the intro at any length with one of six sounds; `motion frame rec.mp4 out.mp4` frames a screen
+  recording. Text, tagline and logo can be swapped.
+- **Standalone.** Fonts, the logo, the intro sounds (lossless FLAC), two H.264 encoders (x264 and
+  Cisco's OpenH264) and an H.264 decoder are compiled in. Every command uses ffmpeg when it is
+  installed and the built-in encoders otherwise. Release builds are single files for Linux (glibc or
+  fully static), macOS and Windows, on x86_64 and ARM64. A one-line installer is included.
 - **Fast.** Rendering is parallel and native: the whole 7-minute Podman video (30 scenes, 1080p)
   renders in about 3.5 minutes.
 - **Hard to get wrong.** Strict validation with line numbers and "did you mean" suggestions. A
@@ -155,6 +161,8 @@ motion watch hello.yaml --at 6         # re-renders preview/hello.png on every s
 | `motion render <file> <out> [scenes]` | Render scenes to MP4 / MOV / WebM / PNG frames (`--4k`, `--transparent`, `--format`, `--encoder`) |
 | `motion still <file> <out> [scenes]` | One PNG per scene (end state, or `--at SECONDS`) |
 | `motion watch <file> [scenes]` | Live PNG preview, re-rendered on every save |
+| `motion intro [length] [out]` | The channel intro with sound (`--sound`, `--query`, `--tagline`, `--logo`, `--no-ending`) |
+| `motion frame <in> <out> [start] [dur]` | A screen recording in the branded frame (`--decoder`, `--label`, `--mask`) |
 | `motion list <file>` | Scenes and their lengths |
 | `motion check <file>` | Validate without rendering |
 | `motion elements [name]` | Element reference in the terminal |
@@ -162,6 +170,10 @@ motion watch hello.yaml --at 6         # re-renders preview/hello.png on every s
 
 `motion --help` and `motion help <command>` print the full manual with examples; it is also in
 [docs/cli.md](docs/cli.md). Scenes are selected by name prefix: `motion render podman.yaml out 05_,15_`.
+
+Every command that writes video takes the same options: `--4k` / `--1080` / `--scale`, `--format`,
+`--transparent`, `--encoder`, `--crf`, `--fps` and `--force`. Encoders are tried in the same order
+everywhere: ffmpeg, then the built-in x264, then the built-in OpenH264.
 
 ## Documentation
 
@@ -172,8 +184,8 @@ motion watch hello.yaml --at 6         # re-renders preview/hello.png on every s
 | [Command-line reference](docs/cli.md) | Every command and option (generated from `--help`) |
 | [Outputs and encoders](docs/encoders-and-outputs.md) | Formats, transparency, x264 vs OpenH264 vs ffmpeg, color tags, licensing |
 | [Installing and building](docs/building.md) | Releases, Cargo, building per OS, static Linux binary, build options, CI |
-| [Background and frame](docs/background-and-frame.md) | Background loops, framing screen recordings, blurring private details |
-| [Channel intro](docs/intro.md) | The intro generator and its sounds |
+| [Background and frame](docs/background-and-frame.md) | Background loops, `motion frame` for screen recordings, blurring private details |
+| [Channel intro](docs/intro.md) | `motion intro`, the sounds, your own text and logo, make-intro.sh |
 | [How motion works](docs/architecture.md) | Rendering pipeline, Chrome matching, encoders, regression check |
 | [Brand guide](BRAND.md) | Colors, fonts, sizes, motion rules |
 
@@ -182,7 +194,8 @@ motion watch hello.yaml --at 6         # re-renders preview/hello.png on every s
 ```
 motion-kit/
 ├── template/                  motion, the renderer (Rust)
-│   ├── src/                   renderer, scene-file parser, encoders (overview: docs/architecture.md)
+│   ├── src/                   renderer, scene-file parser, intro, frame, encoders (overview: docs/architecture.md)
+│   ├── assets/                the logo and the intro sounds (FLAC), embedded in motion
 │   ├── scenes/podman.yaml     all 30 scenes of the Podman video: the reference example
 │   ├── scenes/kit.yaml        the background loops
 │   ├── examples/              hello, the same demo in YAML / TOML / RON, a vertical Short
@@ -194,8 +207,8 @@ motion-kit/
 │   ├── tools/                 golden-still regression check, musl C++ wrapper
 │   └── build-static.sh        fully static Linux build
 ├── backgrounds/               ready-made background loops, stills and masks
-├── intro/                     channel intro generator (make-intro.sh), pieces and sources
-├── frame-recording.sh         frame a screen recording in one command
+├── intro/                     make-intro.sh, its video pieces, the sound designs (Python)
+├── frame-recording.sh         frame a screen recording with ffmpeg (same as `motion frame`)
 ├── docs/                      documentation
 ├── BRAND.md                   visual style guide
 └── LICENSE

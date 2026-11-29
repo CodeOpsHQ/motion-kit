@@ -2,8 +2,9 @@
 //! The animated stage background: navy radial gradient, drifting 60 px grid (masked toward the
 //! edges) and a soft green glow. Seamless 16 s loop, same formulas as engine.html.
 //!
-//! The pixel arithmetic reproduces Chrome's, fitted against a lossless Chrome screenshot
-//! (backgrounds/codeops-bg-still-4k.png): Skia's 8x8 ordered dither on gradients, 8-bit
+//! The pixel arithmetic reproduces Chrome's, fitted against a lossless Chrome screenshot (the
+//! original backgrounds/codeops-bg-still-4k.png, now rendered by motion itself; the Chrome file is
+//! in git history): Skia's 8x8 ordered dither on gradients, 8-bit
 //! premultiplied layers, and the grid layer composited with truncation.
 use crate::paint::Rgba;
 use tiny_skia::{Mask, Pixmap};
@@ -26,12 +27,36 @@ pub struct BgOpts {
     pub grid: Option<(Rgba, f32)>,
     /// Glow color and opacity at its center.
     pub glow: Option<(Rgba, f32)>,
+    /// Where the gradient, grid mask and glow sit (the scene stage by default).
+    pub geom: Geometry,
+}
+
+/// Placement of the background's parts, in CSS px of the canvas.
+#[derive(Clone, Copy, Debug)]
+pub struct Geometry {
+    /// Base gradient ellipse: center as a fraction of the canvas, radii in px.
+    pub grad: (f32, f32, f32, f32),
+    /// Grid mask `radial-gradient(ellipse at X Y, black A, transparent B)` (farthest-corner):
+    /// center as a fraction of the canvas, inner and outer stop.
+    pub mask: (f32, f32, f32, f32),
+    /// Glow box center; `None` = 250 px left of the right edge, 490 px down (the stage's
+    /// `right: -300px; top: -60px` box).
+    pub glow_center: Option<(f32, f32)>,
+    /// Half the glow box size (`circle` gradient, farthest-corner) and its transparent stop.
+    pub glow_half: f32,
+    pub glow_stop: f32,
+}
+
+impl Default for Geometry {
+    fn default() -> Geometry {
+        Geometry { grad: (0.35, 0.40, 1500.0, 1050.0), mask: (0.6, 0.5, 0.10, 0.78), glow_center: None, glow_half: 550.0, glow_stop: 0.62 }
+    }
 }
 
 impl Default for BgOpts {
     fn default() -> BgOpts {
         let g = crate::theme::theme().g;
-        BgOpts { base: Base::Gradient(default_stops()), grid: Some((g, 0.06)), glow: Some((g, 0.12)) }
+        BgOpts { base: Base::Gradient(default_stops()), grid: Some((g, 0.06)), glow: Some((g, 0.12)), geom: Geometry::default() }
     }
 }
 
@@ -48,11 +73,12 @@ pub struct Background {
     grid_mask: Mask,
     grid: Option<([f32; 4], f32)>,
     glow: Option<Pixmap>,
+    geom: Geometry,
+    /// how far the glow gradient reaches (radius x stop)
+    glow_reach: f32,
 }
 
-// #glow: 1100×1100 at right:-300 top:-60, radial-gradient(circle, rgba(61,220,132,.12) 0%, transparent 62%)
-const GLOW_R: f32 = 550.0 * std::f32::consts::SQRT_2;
-const GLOW_REACH: f32 = GLOW_R * 0.62;
+// stage #glow: 1100×1100 at right:-300 top:-60, radial-gradient(circle, rgba(61,220,132,.12) 0%, transparent 62%)
 
 /// Skia's ordered dither (SkRasterPipeline `dither` stage): an 8x8 Bayer value in (-0.5, 0.5),
 /// in 8-bit levels, added to the color channels of gradients before rounding.
@@ -78,9 +104,13 @@ impl Background {
 
         let (w, h) = ((cw * s) as u32, (ch * s) as u32);
         let mut base = Pixmap::new(w, h).unwrap();
-        let (cx, cy, rx, ry) = (0.35 * cw, 0.40 * ch, 1500.0, 1050.0);
+        let g = opts.geom;
+        let glow_r = g.glow_half * std::f32::consts::SQRT_2;
+        let glow_reach = glow_r * g.glow_stop;
+        let (cx, cy, rx, ry) = (g.grad.0 * cw, g.grad.1 * ch, g.grad.2, g.grad.3);
         // #gridwrap mask: radial-gradient(ellipse at 60% 50%, black 10%, transparent 78%), farthest-corner
-        let (mx, my) = (0.6 * cw, 0.5 * ch);
+        let (mx, my) = (g.mask.0 * cw, g.mask.1 * ch);
+        let (m0, m1) = (g.mask.2, g.mask.3);
         let (mrx, mry) = (mx.max(cw - mx) * std::f32::consts::SQRT_2, my.max(ch - my) * std::f32::consts::SQRT_2);
         let mut mask = vec![0u8; (w * h) as usize];
         {
@@ -112,7 +142,7 @@ impl Background {
                     }
                     // the mask is black -> transparent: only alpha varies, and alpha is not dithered
                     let md = (((xc - mx) / mrx).powi(2) + ((yc - my) / mry).powi(2)).sqrt();
-                    let ma = 1.0 - ((md - 0.10) / (0.78 - 0.10)).clamp(0.0, 1.0);
+                    let ma = 1.0 - ((md - m0) / (m1 - m0)).clamp(0.0, 1.0);
                     mask[(y * w + x) as usize] = q(ma * 255.0) as u8;
                 }
             }
@@ -121,17 +151,17 @@ impl Background {
         // The glow layer, pre-rendered once as Chrome rasterizes it (dithered gradient, 8-bit
         // premultiplied); each frame it is composited at its sub-pixel position (bilinear).
         let glow = opts.glow.map(|(col, opacity)| {
-            let gs = (2.0 * GLOW_REACH * s).ceil() as u32 + 4; // + transparent 1-texel border
+            let gs = (2.0 * glow_reach * s).ceil() as u32 + 4; // + transparent 1-texel border
             let mut glow = Pixmap::new(gs, gs).unwrap();
             let c = gs as f32 / 2.0;
             // dither phase relative to the glow box's top-left, like Chrome's layer
-            let off = (550.0 * s - c).round() as i32;
+            let off = (g.glow_half * s - c).round() as i32;
             let rgb = [col.r as f32, col.g as f32, col.b as f32];
             let px = glow.data_mut();
             for y in 1..gs - 1 {
                 for x in 1..gs - 1 {
-                    let r = ((x as f32 + 0.5 - c).hypot(y as f32 + 0.5 - c)) / (GLOW_R * s);
-                    let a = opacity * col.a * (1.0 - r / 0.62).max(0.0);
+                    let r = ((x as f32 + 0.5 - c).hypot(y as f32 + 0.5 - c)) / (glow_r * s);
+                    let a = opacity * col.a * (1.0 - r / g.glow_stop).max(0.0);
                     if a <= 0.0 {
                         continue;
                     }
@@ -150,7 +180,7 @@ impl Background {
             let a = opacity * col.a;
             ([q(a * col.r as f32), q(a * col.g as f32), q(a * col.b as f32), q(a * 255.0)], a)
         });
-        Background { s, cw, base, grid_mask, grid, glow }
+        Background { s, cw, base, grid_mask, grid, glow, geom: g, glow_reach }
     }
 
     pub fn new_frame(&self) -> Pixmap {
@@ -185,7 +215,7 @@ impl Background {
             let (dx, dy) = ((tau * t / 16.0).sin() * 40.0, (tau * t / 16.0).cos() * 30.0);
             let half = glow.width() as f32 / 2.0;
             // glow box: 1100x1100 at right:-300, top:-60 -> center (W - 250, 490)
-            let (gcx, gcy) = (self.cw - 250.0, 490.0);
+            let (gcx, gcy) = self.geom.glow_center.unwrap_or((self.cw - 250.0, 490.0));
             let (ox, oy) = ((gcx + dx) * self.s - half, (gcy + dy) * self.s - half);
             self.draw_glow_bilinear(frame, glow, ox, oy);
         }
@@ -247,7 +277,7 @@ impl Background {
         let (fw, fh) = (frame.width() as i32, frame.height() as i32);
         let dst = frame.data_mut();
         let c = gs as f32 / 2.0;
-        let reach = GLOW_REACH * self.s + 2.0;
+        let reach = self.glow_reach * self.s + 2.0;
         // output pixel (x, y) blends texels (tx, ty), (tx-1, ty), (tx, ty-1), (tx-1, ty-1) with
         // tx = x - ix, ty = y - iy; texel row/col 0 and gs-1 are the transparent border
         for y in (iy + 1).max(0)..(iy + gs).min(fh) {

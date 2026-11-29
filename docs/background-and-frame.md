@@ -1,7 +1,8 @@
 # Background and recording frame
 
-Ready-made files in [`backgrounds/`](../backgrounds). You need nothing installed to use them in an
-editor; `frame-recording.sh` needs ffmpeg.
+Ready-made files in [`backgrounds/`](../backgrounds), all rendered by `motion`. You need nothing
+installed to use them in an editor. `motion frame` puts a screen recording into the frame in one
+command, and needs nothing else either; `frame-recording.sh` does the same with ffmpeg.
 
 | File | Size | Use |
 |---|---|---|
@@ -14,14 +15,17 @@ editor; `frame-recording.sh` needs ffmpeg.
 | `codeops-recording-mask-4k.png` | 3120×1755 | rounded-corner mask for the recording |
 | `codeops-recording-mask-1080p.png` | 1560×878 | same, 1080p |
 
-The loops are rendered by `motion` from [template/scenes/kit.yaml](../template/scenes/kit.yaml)
-(scenes `BG_clean`, `BG_recording_frame` and `BG_recording_frame_labeled`). To re-render or restyle
-them, for example after changing colors:
+The loops and stills are rendered by `motion` from
+[template/scenes/kit.yaml](../template/scenes/kit.yaml) (scenes `BG_clean`, `BG_recording_frame`
+and `BG_recording_frame_labeled`); the masks come from `motion frame --mask`. To re-render or
+restyle them, for example after changing colors:
 
 ```bash
 cd template
-motion render scenes/kit.yaml out          # 1080p
-motion render scenes/kit.yaml out --4k     # 4K
+motion render scenes/kit.yaml out --1080 --crf 17          # 1080p loops
+motion render scenes/kit.yaml out --4k --crf 17            # 4K loops
+motion still scenes/kit.yaml stills --4k --at 0            # the stills
+motion frame --mask codeops-recording-mask-4k.png          # the masks (add --1080 for 1080p)
 ```
 
 ## Use the background in an editor
@@ -33,8 +37,27 @@ motion render scenes/kit.yaml out --4k     # 4K
 
 ## Put a screen recording in the frame
 
-`frame-recording.sh` scales a screen recording into the rounded frame over the animated background,
-in one command:
+`motion frame` scales a screen recording into the rounded frame over the animated background, in
+one command:
+
+```bash
+motion frame my-recording.mp4 my-recording-framed.mp4           # whole clip, 4K
+motion frame my-recording.mp4 cut.mp4 24.6 4.7                  # 4.7 s starting at 24.6 s
+motion frame my-recording.mp4 cut-1080.mp4 0 10 --1080          # 1080p output
+motion frame my-recording.mkv framed.mp4 --label "DEMO"         # with a small label
+```
+
+Arguments: `<input> <output> [start_seconds] [duration_seconds]`. Variable-frame-rate recordings
+(the default for most screen recorders) are converted to a constant 30 fps (`--fps` to change it).
+The background is rendered live, not read from the loop files, so the result is as sharp as the
+rest of motion's output. The recording's own sound is not copied.
+
+The recording is read the same way motion picks encoders: with ffmpeg when it is installed (any
+format, including HEVC, VP9, AV1 and MKV), otherwise with the built-in reader, which handles H.264
+in `.mp4`/`.mov`, the format OBS, macOS and Windows record in. `--decoder ffmpeg|builtin` forces
+one. The output uses the usual `--encoder`, `--format` and `--crf` options.
+
+`frame-recording.sh` does the same with ffmpeg and the files in `backgrounds/`:
 
 ```bash
 ./frame-recording.sh my-recording.mp4 my-recording-framed.mp4       # whole clip, 4K
@@ -42,9 +65,7 @@ in one command:
 ./frame-recording.sh my-recording.mp4 cut-1080.mp4 0 10 1080        # 1080p output
 ```
 
-Arguments: `<input> <output> [start_seconds] [duration_seconds] [4k|1080]`. Variable-frame-rate
-recordings (the default for most screen recorders) are converted to a constant 30 fps. The PR-1 to
-PR-4 inserts in the Podman video's partner segment were made this way.
+The PR-1 to PR-4 inserts in the Podman video's partner segment were made this way.
 
 ### Doing it by hand in an editor
 

@@ -1,6 +1,9 @@
-"""The six intro sounds, built as loopable pieces for make-intro.sh.
+"""The six intro sounds, built as loopable pieces for motion (`motion intro`) and make-intro.sh.
 
-python3 sounds.py pieces OUTDIR [name ...]     -> OUTDIR/<name>/{intro_A.wav, bed_loop_16s.wav, exit.wav, sound.conf}
+python3 sounds.py pieces OUTDIR [name ...]     -> OUTDIR/<name>/{intro_A.flac, bed_loop_16s.flac, exit.flac, sound.conf}
+
+The pieces are 24-bit FLAC (lossless). OUTDIR is normally ../../../template/assets/intro: motion embeds
+them when it is built, and make-intro.sh reads them from there.
 
 Each sound = intro part (all one-shot sounds and their tails) + a bed that repeats exactly every 16 s + an exit sound.
 After the tagline (6.3 s) the music is lowered to a voiceover-friendly level (HOLD_DB)."""
@@ -58,10 +61,10 @@ def pieces(name, outdir):
     A = c['a_len']; x, e = raw(name, A + 33.0)
     y = master(x, g, None)
     iA, P = int(round(A * SR)), int(16 * SR)
-    sf.write(os.path.join(d, 'intro_A.wav'), y[:iA], SR, subtype='PCM_24')
-    loop = y[iA + P:iA + 2 * P]; sf.write(os.path.join(d, 'bed_loop_16s.wav'), loop, SR, subtype='PCM_24')
+    sf.write(os.path.join(d, 'intro_A.flac'), y[:iA], SR, subtype='PCM_24', format='FLAC')
+    loop = y[iA + P:iA + 2 * P]; sf.write(os.path.join(d, 'bed_loop_16s.flac'), loop, SR, subtype='PCM_24', format='FLAC')
     ex = master(np.concatenate([np.zeros((int(0.2 * SR), 2)), e]), g, None)[int(0.2 * SR):]   # pre-roll so the filter settles
-    sf.write(os.path.join(d, 'exit.wav'), ex, SR, subtype='PCM_24')
+    sf.write(os.path.join(d, 'exit.flac'), ex, SR, subtype='PCM_24', format='FLAC')
     with open(os.path.join(d, 'sound.conf'), 'w') as f:
         f.write(f'A_LEN={A}\nFADE={c["fade"]}\nEXIT_LEN={len(e) / SR:.4f}\n')
     # checks: the loop really repeats, and the intro part runs straight into it

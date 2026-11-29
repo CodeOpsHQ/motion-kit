@@ -40,5 +40,15 @@ Third-party parts that are NOT covered by the MIT license above:
 - template/fonts/ (Inter, JetBrains Mono, Liberation Sans): SIL Open Font
   License 1.1. See the OFL-*.txt files in that directory.
 
+- Rust crates compiled into `motion` (listed in template/Cargo.lock), each
+  under its own permissive license (MIT, Apache-2.0, BSD or Zlib), among them
+  claxon (FLAC decoding, Apache-2.0), fast_image_resize (MIT or Apache-2.0)
+  and miniz_oxide (MIT, Apache-2.0 or Zlib).
+
+The logo (template/assets/codeops-logo.png) and the intro sounds
+(template/assets/intro/) are part of this project and covered by the MIT
+license above; the `original` sound is the audio of the earlier CodeOps HQ
+intro.
+
 Videos and images you render with `motion` are yours; none of these licenses
 apply to them.

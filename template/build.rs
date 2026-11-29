@@ -15,6 +15,7 @@ fn main() {
     println!("cargo:rerun-if-changed=vendor/x264-stable.tar.bz2");
     println!("cargo:rerun-if-env-changed=PATH");
     println!("cargo:rerun-if-changed=src/cxx_rt.c");
+    compress_fonts();
     let target = env::var("TARGET").unwrap();
     // OpenH264 is C++. When the build opts out of libstdc++ by setting CXXSTDLIB_<target> to ""
     // (build-static.sh for musl, which has no libstdc++; the Windows CI job, so the .exe needs no
@@ -99,4 +100,16 @@ fn build_x264(out: &Path, prefix: &Path, use_asm: bool) {
     let jobs = env::var("NUM_JOBS").unwrap_or_else(|_| "4".into());
     run(Command::new("make").current_dir(&src).arg(format!("-j{jobs}")), "building x264");
     run(Command::new("make").current_dir(&src).arg("install-lib-static"), "installing x264");
+}
+
+/// Store the big fallback TTFs deflate-compressed in OUT_DIR (src/fonts.rs inflates them back,
+/// byte for byte): about half the size in the binary, no change in output.
+fn compress_fonts() {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    for f in ["InterVariable-4.1.ttf", "LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"] {
+        let src = Path::new("fonts").join(f);
+        println!("cargo:rerun-if-changed={}", src.display());
+        let data = std::fs::read(&src).unwrap_or_else(|e| panic!("reading {}: {e}", src.display()));
+        std::fs::write(out.join(format!("{f}.z")), miniz_oxide::deflate::compress_to_vec(&data, 10)).unwrap();
+    }
 }

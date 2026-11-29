@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! A small MP4 (ISO BMFF) writer for one H.264 video track, used with the built-in encoder.
-//! Samples are spooled to a temporary file while encoding; `finish` writes ftyp + moov + mdat
-//! (moov first = "faststart", so playback can begin before the whole file is downloaded).
+//! A small MP4 (ISO BMFF) / QuickTime writer for one H.264 video track and an optional 24-bit PCM
+//! sound track, used with the built-in encoders. Samples are spooled to a temporary file while
+//! encoding; `finish` writes ftyp + moov + mdat (moov first = "faststart", so playback can begin
+//! before the whole file is downloaded). Sound is stored as QuickTime `lpcm` (SoundDescription
+//! version 2, little-endian signed 24-bit), so files with sound are written as `.mov`.
 #![cfg_attr(not(x264), allow(dead_code))]
+use crate::audio::Audio;
 use anyhow::{Context, Result, bail};
 use std::fs::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
@@ -24,18 +27,20 @@ pub struct Mp4Writer {
     spool_path: PathBuf,
     spool: BufWriter<File>,
     samples: Vec<Sample>,
+    /// QuickTime file (`.mov`) instead of MP4
+    qt: bool,
 }
 
 /// Media timescale ticks per frame (timescale = fps * TICKS).
 const TICKS: u32 = 512;
 
 impl Mp4Writer {
-    pub fn new(w: u32, h: u32, fps: u32, sps: Vec<u8>, pps: Vec<u8>, spool_path: PathBuf) -> Result<Mp4Writer> {
+    pub fn new(w: u32, h: u32, fps: u32, sps: Vec<u8>, pps: Vec<u8>, spool_path: PathBuf, qt: bool) -> Result<Mp4Writer> {
         if sps.len() < 4 {
             bail!("bad SPS");
         }
         let spool = BufWriter::new(File::create(&spool_path).with_context(|| format!("creating {}", spool_path.display()))?);
-        Ok(Mp4Writer { w, h, fps, sps, pps, spool_path, spool, samples: vec![] })
+        Ok(Mp4Writer { w, h, fps, sps, pps, spool_path, spool, samples: vec![], qt })
     }
 
     pub fn add(&mut self, data: &[u8], pts: i64, dts: i64, key: bool) -> Result<()> {
@@ -44,7 +49,8 @@ impl Mp4Writer {
         Ok(())
     }
 
-    pub fn finish(mut self, out: &Path) -> Result<()> {
+    /// Write the file. `audio` (QuickTime files only) is stored after the video as one chunk.
+    pub fn finish(mut self, out: &Path, audio: Option<&Audio>) -> Result<()> {
         self.spool.flush()?;
         let n = self.samples.len();
         if n == 0 {
@@ -60,7 +66,12 @@ impl Mp4Writer {
         let duration = n as u64 * TICKS as u64;
         let movie_timescale = 1000u32;
         let movie_duration = (n as u64 * 1000).div_ceil(self.fps as u64);
-        let mdat_size: u64 = self.samples.iter().map(|s| s.size as u64).sum();
+        let video_size: u64 = self.samples.iter().map(|s| s.size as u64).sum();
+        let pcm = audio.map(|a| a.s24le());
+        let mdat_size = video_size + pcm.as_ref().map_or(0, |p| p.len() as u64);
+        let qt = self.qt || audio.is_some();
+        // QuickTime handler boxes name their component type; ISO files leave it 0
+        let hdlr_type = if qt { b"mhlr".to_vec() } else { be32(0) };
 
         let build_moov = |chunk_offset: u64| -> Vec<u8> {
             let mut stbl = vec![];
@@ -94,7 +105,7 @@ impl Mp4Writer {
             let dref = boxed(b"dref", &full(0, 0, &[be32(1), boxed(b"url ", &full(0, 1, &[]))].concat()));
             let minf = boxed(b"minf", &[boxed(b"vmhd", &full(0, 1, &[0u8; 8])), boxed(b"dinf", &dref), boxed(b"stbl", &stbl)].concat());
             let mdhd = full(0, 0, &[be32(0), be32(0), be32(timescale), be32(duration as u32), vec![0x55, 0xC4, 0, 0]].concat()); // language "und"
-            let hdlr = full(0, 0, &[be32(0), b"vide".to_vec(), vec![0; 12], b"VideoHandler\0".to_vec()].concat());
+            let hdlr = full(0, 0, &[hdlr_type.clone(), b"vide".to_vec(), vec![0; 12], b"VideoHandler\0".to_vec()].concat());
             let mdia = boxed(b"mdia", &[boxed(b"mdhd", &mdhd), boxed(b"hdlr", &hdlr), minf].concat());
             let elst = full(0, 0, &[be32(1), be32(movie_duration as u32), be32(media_start as u32), be32(0x0001_0000)].concat());
             let edts = boxed(b"edts", &boxed(b"elst", &elst));
@@ -104,15 +115,25 @@ impl Mp4Writer {
                 &[be32(0), be32(0), be32(1), be32(0), be32(movie_duration as u32), vec![0; 8], vec![0; 4], vec![0; 4], matrix(), be32(self.w << 16), be32(self.h << 16)].concat(),
             );
             let trak = boxed(b"trak", &[boxed(b"tkhd", &tkhd), edts, mdia].concat());
+            let sound = audio.map(|a| sound_trak(a, chunk_offset + video_size, &hdlr_type));
+            let movie_duration = match audio {
+                Some(a) => movie_duration.max((a.frames() as u64 * 1000).div_ceil(a.rate as u64)),
+                None => movie_duration,
+            };
+            let next_track = if sound.is_some() { 3 } else { 2 };
             let mvhd = full(
                 0,
                 0,
-                &[be32(0), be32(0), be32(movie_timescale), be32(movie_duration as u32), be32(0x0001_0000), vec![0x01, 0x00], vec![0; 10], matrix(), vec![0; 24], be32(2)].concat(),
+                &[be32(0), be32(0), be32(movie_timescale), be32(movie_duration as u32), be32(0x0001_0000), vec![0x01, 0x00], vec![0; 10], matrix(), vec![0; 24], be32(next_track)].concat(),
             );
-            boxed(b"moov", &[boxed(b"mvhd", &mvhd), trak].concat())
+            boxed(b"moov", &[boxed(b"mvhd", &mvhd), trak, sound.unwrap_or_default()].concat())
         };
 
-        let ftyp = boxed(b"ftyp", &[b"isom".to_vec(), be32(512), b"isomiso2avc1mp41".to_vec()].concat());
+        let ftyp = if qt {
+            boxed(b"ftyp", &[b"qt  ".to_vec(), be32(0x200), b"qt  ".to_vec()].concat())
+        } else {
+            boxed(b"ftyp", &[b"isom".to_vec(), be32(512), b"isomiso2avc1mp41".to_vec()].concat())
+        };
         let moov_len = build_moov(0).len() as u64;
         let mdat_header = 16u64; // 64-bit size form
         let chunk_offset = ftyp.len() as u64 + moov_len + mdat_header;
@@ -136,11 +157,75 @@ impl Mp4Writer {
             }
             f.write_all(&buf[..k])?;
         }
+        if let Some(p) = &pcm {
+            f.write_all(p)?;
+        }
         f.flush()?;
         drop(rd);
         let _ = std::fs::remove_file(&self.spool_path);
         Ok(())
     }
+}
+
+/// The sound track: one chunk of interleaved little-endian 24-bit PCM at `offset`.
+fn sound_trak(a: &Audio, offset: u64, hdlr_type: &[u8]) -> Vec<u8> {
+    let n = a.frames() as u32;
+    let bytes_per_frame = 3 * a.channels as u32;
+    // SoundDescription version 2 (QuickTime File Format, "Sound Sample Description (Version 2)")
+    let mut d = vec![0u8; 6];
+    d.extend([0, 1]); // data reference index
+    d.extend([0, 2, 0, 0]); // version 2, revision 0
+    d.extend(be32(0)); // vendor
+    d.extend([0, 3, 0, 16]); // always 3, always 16
+    d.extend([0xFF, 0xFE, 0, 0]); // always -2, always 0
+    d.extend(be32(0x0001_0000)); // always 65536
+    d.extend(be32(72)); // size of this structure
+    d.extend((a.rate as f64).to_bits().to_be_bytes());
+    d.extend(be32(a.channels as u32));
+    d.extend(be32(0x7F00_0000));
+    d.extend(be32(24)); // bits per channel
+    d.extend(be32(4 | 8)); // kAudioFormatFlagIsSignedInteger | IsPacked (little-endian)
+    d.extend(be32(bytes_per_frame)); // bytes per packet
+    d.extend(be32(1)); // frames per packet
+    let lpcm = boxed(b"lpcm", &d);
+    let mut stbl = vec![];
+    stbl.extend(boxed(b"stsd", &full(0, 0, &[be32(1), lpcm].concat())));
+    stbl.extend(boxed(b"stts", &full(0, 0, &[be32(1), be32(n), be32(1)].concat())));
+    stbl.extend(boxed(b"stsz", &full(0, 0, &[be32(bytes_per_frame), be32(n)].concat())));
+    stbl.extend(boxed(b"stsc", &full(0, 0, &[be32(1), be32(1), be32(n), be32(1)].concat())));
+    stbl.extend(boxed(b"co64", &full(0, 0, &[be32(1), be64(offset)].concat())));
+    let dref = boxed(b"dref", &full(0, 0, &[be32(1), boxed(b"url ", &full(0, 1, &[]))].concat()));
+    let minf = boxed(b"minf", &[boxed(b"smhd", &full(0, 0, &[0u8; 4])), boxed(b"dinf", &dref), boxed(b"stbl", &stbl)].concat());
+    let mdhd = full(0, 0, &[be32(0), be32(0), be32(a.rate), be32(n), vec![0x55, 0xC4, 0, 0]].concat());
+    let hdlr = full(0, 0, &[hdlr_type.to_vec(), b"soun".to_vec(), vec![0; 12], b"SoundHandler\0".to_vec()].concat());
+    let mdia = boxed(b"mdia", &[boxed(b"mdhd", &mdhd), boxed(b"hdlr", &hdlr), minf].concat());
+    let ms = (n as u64 * 1000).div_ceil(a.rate as u64) as u32;
+    let elst = full(0, 0, &[be32(1), be32(ms), be32(0), be32(0x0001_0000)].concat());
+    let edts = boxed(b"edts", &boxed(b"elst", &elst));
+    // track 2, enabled + in movie, alternate group 1, volume 1.0
+    let tkhd = full(0, 3, &[be32(0), be32(0), be32(2), be32(0), be32(ms), vec![0; 8], vec![0, 0, 0, 1], vec![0x01, 0x00, 0, 0], matrix(), be32(0), be32(0)].concat());
+    boxed(b"trak", &[boxed(b"tkhd", &tkhd), edts, mdia].concat())
+}
+
+/// Copy the H.264 video of `src` (an MP4 made by the built-in encoders: constant frame rate,
+/// timescale = fps x 512) into a QuickTime file `out` with `audio` as its sound track.
+pub fn remux_with_audio(src: &Path, audio: &Audio, out: &Path) -> Result<()> {
+    let tr = crate::mp4read::video_track(src)?;
+    if !tr.is_h264() || tr.sps.is_empty() || tr.pps.is_empty() || tr.timescale % TICKS != 0 {
+        bail!("{} was not written by motion's built-in encoder", src.display());
+    }
+    let fps = tr.timescale / TICKS;
+    let spool = out.with_extension("part.h264");
+    let mut w = Mp4Writer::new(tr.width, tr.height, fps, tr.sps[0].clone(), tr.pps[0].clone(), spool, true)?;
+    let mut rd = crate::mp4read::Reader::open(src)?;
+    let tick = TICKS as i64;
+    for s in &tr.samples {
+        w.add(&rd.read(s)?, s.cts / tick, s.dts / tick, s.key)?;
+    }
+    let tmp = out.with_extension("part.mov");
+    w.finish(&tmp, Some(audio))?;
+    std::fs::rename(&tmp, out)?;
+    Ok(())
 }
 
 fn be32(v: u32) -> Vec<u8> {

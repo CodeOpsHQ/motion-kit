@@ -7,6 +7,8 @@
 - [motion render](#motion-render)
 - [motion still](#motion-still)
 - [motion watch](#motion-watch)
+- [motion intro](#motion-intro)
+- [motion frame](#motion-frame)
 - [motion list](#motion-list)
 - [motion check](#motion-check)
 - [motion elements](#motion-elements)
@@ -20,7 +22,10 @@ Render CodeOps HQ motion graphics from scene files (YAML, TOML or RON).
 A scene file describes one video: a list of scenes, each with a length and a list of elements
 (titles, text, diagram boxes, arrows, code boxes, icons, ...) that appear at given times. motion
 renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
-Fonts and H.264 encoders are built in; no browser, Node or recompiling is needed.
+
+motion also makes the channel intro (`motion intro`, any length, six built-in sounds) and puts
+screen recordings into the branded frame (`motion frame`). Fonts, the logo, the sounds and H.264
+encoders are built in: installing motion alone is enough. ffmpeg is used when it is installed.
 
 Usage: motion [OPTIONS] <COMMAND>
 
@@ -28,6 +33,8 @@ Commands:
   render    Render scenes to video (MP4, MOV, WebM) or PNG frame sequences
   still     Render one PNG per scene (its end state, or the moment given by --at)
   watch     Re-render PNG previews every time the scene file is saved (Ctrl+C to stop)
+  intro     Make the channel intro: search bar, logo and tagline, any length, with one of six sounds
+  frame     Put a screen recording into the branded frame (animated background, rounded corners, shadow)
   list      List the scenes in a file with their lengths and the total
   check     Validate a scene file without rendering
   elements  Show the elements a scene can use, or the fields of one element
@@ -52,15 +59,18 @@ QUICK START:
   motion render video.yaml out 05_,15_ --4k   two scenes at 3840x2160
   motion render video.yaml out --transparent  overlays with alpha (ProRes 4444 .mov)
   motion elements node                        fields of one element
+  motion intro 12.5 --sound lofi              the channel intro (12.5 s, 4K, with sound)
+  motion frame rec.mp4 rec-framed.mp4         a screen recording in the branded frame
 
 SCENE FILES:
   The extension picks the syntax: .yaml/.yml, .toml or .ron (same structure in all three).
   Scenes are selected by name prefix: `05_` matches `05_ch1_who-runs-containers`.
   Any number can be an expression with variables: x: "$x0 + $w / 2".
 
-ENCODERS (MP4):
+ENCODERS (every command):
   auto (default) uses ffmpeg if it is installed, otherwise the built-in x264, otherwise the
-  built-in OpenH264. MOV and WebM always need ffmpeg. See `motion render --help`.
+  built-in OpenH264. MOV and WebM always need ffmpeg. Sound is AAC in .mp4 with ffmpeg, and
+  24-bit PCM in .mov with a built-in encoder. See `motion render --help`.
 
 MORE:
   Scene guide:  template/SCENE_GUIDE.md (every element and option)
@@ -92,12 +102,13 @@ Arguments:
 
 Options:
       --scale <N>
-          Resolution multiplier: 2 renders a 1920x1080 file at 3840x2160
-          
-          [default: 1]
+          Resolution multiplier: 1 = the canvas size (1920x1080), 2 = double (3840x2160)
 
       --4k
-          Same as `--scale 2` (3840x2160 for a 1920x1080 file)
+          3840x2160 (same as `--scale 2`)
+
+      --1080
+          1920x1080 (same as `--scale 1`)
 
       --format <FORMAT>
           Output format [default: mp4, or mov with --transparent]
@@ -109,10 +120,10 @@ Options:
           - png:  numbered PNG frames in a folder per scene
 
       --transparent
-          Leave out the background (base, grid, glow) and keep alpha, for overlays in your editor
+          Leave out the background and keep alpha, for overlays in your editor (mov, webm or png)
 
       --encoder <ENCODER>
-          H.264 encoder for MP4 output
+          H.264 encoder for MP4: auto = ffmpeg if installed, else built-in x264, else built-in OpenH264
 
           Possible values:
           - auto:     ffmpeg if it is installed, otherwise the built-in x264, otherwise the built-in OpenH264
@@ -122,8 +133,14 @@ Options:
           
           [default: auto]
 
+      --fps <N>
+          Frames per second [default: the scene file's fps; 30 for intro and frame]
+
+      --crf <N>
+          H.264 quality, lower = better: x264/ffmpeg CRF (OpenH264: quantizer CRF+2) [default: 17 at 4K, 18 below]
+
   -f, --force
-          Re-render scenes even if the output file already exists
+          Overwrite outputs that already exist
 
   -j, --jobs <N>
           Worker threads for rendering (default: all CPU cores)
@@ -131,13 +148,13 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-FORMATS:
+FORMATS (--format):
   mp4    H.264, yuv420p, BT.601 limited range (default)
   mov    ProRes 4444 with alpha (default with --transparent; needs ffmpeg)
   webm   VP9 with alpha (needs ffmpeg)
   png    numbered PNG frames in out/<scene>/ (with alpha when --transparent)
 
-ENCODERS (--encoder, MP4 only):
+ENCODERS (--encoder, MP4 only; the same order in every command):
   auto      ffmpeg if installed, else built-in x264, else built-in OpenH264
   ffmpeg    external ffmpeg + libx264, High profile
   x264      built into motion, High profile (GPL-2.0)
@@ -173,12 +190,13 @@ Arguments:
 
 Options:
       --scale <N>
-          Resolution multiplier: 2 renders a 1920x1080 file at 3840x2160
-          
-          [default: 1]
+          Resolution multiplier: 1 = the canvas size (1920x1080), 2 = double (3840x2160)
 
       --4k
-          Same as `--scale 2` (3840x2160 for a 1920x1080 file)
+          3840x2160 (same as `--scale 2`)
+
+      --1080
+          1920x1080 (same as `--scale 1`)
 
       --at <SECONDS>
           Time in seconds to capture [default: the end of each scene]
@@ -228,12 +246,13 @@ Options:
           [default: preview]
 
       --scale <N>
-          Resolution multiplier: 2 renders a 1920x1080 file at 3840x2160
-          
-          [default: 1]
+          Resolution multiplier: 1 = the canvas size (1920x1080), 2 = double (3840x2160)
 
       --4k
-          Same as `--scale 2` (3840x2160 for a 1920x1080 file)
+          3840x2160 (same as `--scale 2`)
+
+      --1080
+          1920x1080 (same as `--scale 1`)
 
   -j, --jobs <N>
           Worker threads for rendering (default: all CPU cores)
@@ -245,6 +264,247 @@ EXAMPLES:
   motion watch scenes/podman.yaml 15_ --at 6             preview/15_....png at t = 6 s
   motion watch video.yaml 05_,06_ -o /tmp/preview        several scenes, other folder
   motion watch video.yaml 05_ --scale 2                  4K preview
+```
+
+## motion intro
+
+```text
+Make the CodeOps HQ channel intro at any length, with one of six built-in sounds.
+
+The build (search bar -> click -> ring reveal -> logo + tagline) takes 6.2 s; then the logo holds
+for as long as you need (a seamless 16 s loop), so an intro voiceover fits, and the video fades to
+black at the end. Every run also writes a -silent copy; when it already exists it is reused, so
+switching the sound takes seconds (--force renders it again).
+
+Everything is built in (animation, logo, fonts, sounds). With ffmpeg installed the sound is AAC
+in an .mp4; with a built-in encoder it is 24-bit PCM in a .mov.
+
+Usage: motion intro [OPTIONS] [SECONDS] [OUTPUT]
+
+Arguments:
+  [SECONDS]
+          Length in seconds (at least 7)
+          
+          [default: 12.5]
+
+  [OUTPUT]
+          Output file [default: CodeOpsHQ-Intro-<length>s-<4K|1080p>-<sound>.mp4]
+
+Options:
+      --sound <NAME>
+          Sound: original, bright, soft, cinematic, electronic, lofi, all or none
+          
+          [default: cinematic]
+
+      --no-ending
+          No fade at the end (to cut the intro yourself)
+
+      --audio-only
+          Write only the sound(s), as 24-bit WAV files
+
+      --query <TEXT>
+          Text typed into the search bar
+          
+          [default: "CodeOps HQ"]
+
+      --tagline <TEXT>
+          Tagline typed under the logo
+          
+          [default: "Programming, Linux and DevOps"]
+
+      --logo <FILE.png>
+          Another logo (PNG with transparency), fitted into the logo area
+
+      --at <SECONDS>
+          Write one PNG of the moment at SECONDS instead of a video
+
+      --start <SECONDS>
+          Start at SECONDS into the intro (to render a part of it; no minimum length then)
+          
+          [default: 0]
+
+      --scale <N>
+          Resolution multiplier: 1 = the canvas size (1920x1080), 2 = double (3840x2160)
+
+      --4k
+          3840x2160 (same as `--scale 2`)
+
+  -j, --jobs <N>
+          Worker threads for rendering (default: all CPU cores)
+
+      --1080
+          1920x1080 (same as `--scale 1`)
+
+      --format <FORMAT>
+          Output format [default: mp4, or mov with --transparent]
+
+          Possible values:
+          - mp4:  H.264 MP4 (no transparency)
+          - mov:  ProRes 4444 MOV with alpha (for editors)
+          - webm: VP9 WebM with alpha
+          - png:  numbered PNG frames in a folder per scene
+
+      --transparent
+          Leave out the background and keep alpha, for overlays in your editor (mov, webm or png)
+
+      --encoder <ENCODER>
+          H.264 encoder for MP4: auto = ffmpeg if installed, else built-in x264, else built-in OpenH264
+
+          Possible values:
+          - auto:     ffmpeg if it is installed, otherwise the built-in x264, otherwise the built-in OpenH264
+          - ffmpeg:   external ffmpeg (libx264, High profile)
+          - x264:     the x264 encoder built into this program (High profile, GPL)
+          - openh264: the OpenH264 encoder built into this program (Constrained Baseline, BSD-2-Clause)
+          
+          [default: auto]
+
+      --fps <N>
+          Frames per second [default: the scene file's fps; 30 for intro and frame]
+
+      --crf <N>
+          H.264 quality, lower = better: x264/ffmpeg CRF (OpenH264: quantizer CRF+2) [default: 17 at 4K, 18 below]
+
+  -f, --force
+          Overwrite outputs that already exist
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+SOUNDS (--sound):
+  original     the sound of the old intro, re-timed to this animation
+  bright       UI blips, sparkle, A-major pad
+  soft         subtle, noise-based, low hit
+  cinematic    trailer hits, reverse crash into a "braaam" (default)
+  electronic   120 BPM, builds during the search, drops on the logo
+  lofi         electric-piano chords, vinyl and typing, soft beat on the logo
+  all          one video per sound (the picture is rendered once)
+  none         the silent video only
+
+VOICEOVER:
+  Start the voiceover at about 4.5 s and make the intro VO length + 5.5 s (minimum 7 s).
+
+EXAMPLES:
+  motion intro 12.5                              -> CodeOpsHQ-Intro-12.5s-4K-cinematic.mp4
+  motion intro 12.5 --sound lofi
+  motion intro 12.5 --sound all                  one file per sound
+  motion intro 14 my-intro.mp4 --sound original
+  motion intro 15 --1080                         1920x1080 instead of 4K
+  motion intro 15 --audio-only --sound all       only the sounds, as 24-bit WAVs
+  motion intro 45 --no-ending                    no fade at the end (cut it yourself)
+  motion intro 12.5 --transparent --sound none   alpha overlay (ProRes 4444 .mov)
+  motion intro 12.5 --query "Your Channel" --tagline "Your tagline" --logo logo.png
+  motion intro --at 5 still.png                  one PNG at t = 5 s
+
+The typing sounds are timed to the default query (10 characters) and tagline (29 characters).
+```
+
+## motion frame
+
+```text
+Put a screen recording into the CodeOps HQ frame: the animated stage background, a rounded
+frame with a soft shadow, and the recording scaled into it.
+
+The recording can have any size, frame rate or length; variable-frame-rate recordings are
+converted to a constant rate. It is read with ffmpeg when ffmpeg is installed (any format), and
+otherwise with the built-in H.264 reader (MP4/MOV, as written by OBS, macOS and Windows).
+The sound of the recording is not copied (add your voiceover in the editor).
+
+Usage: motion frame [OPTIONS] [INPUT] [OUTPUT] [START] [DURATION]
+
+Arguments:
+  [INPUT]
+          The screen recording
+
+  [OUTPUT]
+          Output file
+
+  [START]
+          Start time in the recording, in seconds
+          
+          [default: 0]
+
+  [DURATION]
+          Length in seconds [default: to the end of the recording]
+
+Options:
+      --decoder <DECODER>
+          How to read the recording
+
+          Possible values:
+          - auto:    ffmpeg if installed, else the built-in reader
+          - ffmpeg:  external ffmpeg (any format)
+          - builtin: built-in: H.264 in MP4/MOV, decoded by OpenH264
+          
+          [default: auto]
+
+      --label <TEXT>
+          A small label at the top left (like the BG_recording_frame_labeled scene)
+
+      --mask <FILE.png>
+          Only write the recording-area mask (white rounded rectangle, grayscale PNG) to FILE
+
+      --scale <N>
+          Resolution multiplier: 1 = the canvas size (1920x1080), 2 = double (3840x2160)
+
+      --4k
+          3840x2160 (same as `--scale 2`)
+
+      --1080
+          1920x1080 (same as `--scale 1`)
+
+      --format <FORMAT>
+          Output format [default: mp4, or mov with --transparent]
+
+          Possible values:
+          - mp4:  H.264 MP4 (no transparency)
+          - mov:  ProRes 4444 MOV with alpha (for editors)
+          - webm: VP9 WebM with alpha
+          - png:  numbered PNG frames in a folder per scene
+
+      --transparent
+          Leave out the background and keep alpha, for overlays in your editor (mov, webm or png)
+
+      --encoder <ENCODER>
+          H.264 encoder for MP4: auto = ffmpeg if installed, else built-in x264, else built-in OpenH264
+
+          Possible values:
+          - auto:     ffmpeg if it is installed, otherwise the built-in x264, otherwise the built-in OpenH264
+          - ffmpeg:   external ffmpeg (libx264, High profile)
+          - x264:     the x264 encoder built into this program (High profile, GPL)
+          - openh264: the OpenH264 encoder built into this program (Constrained Baseline, BSD-2-Clause)
+          
+          [default: auto]
+
+      --fps <N>
+          Frames per second [default: the scene file's fps; 30 for intro and frame]
+
+  -j, --jobs <N>
+          Worker threads for rendering (default: all CPU cores)
+
+      --crf <N>
+          H.264 quality, lower = better: x264/ffmpeg CRF (OpenH264: quantizer CRF+2) [default: 17 at 4K, 18 below]
+
+  -f, --force
+          Overwrite outputs that already exist
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+DECODERS (--decoder):
+  auto      ffmpeg if installed, else the built-in reader (default)
+  ffmpeg    any format ffmpeg reads (HEVC, VP9, AV1, MKV, ...)
+  builtin   H.264 in .mp4/.mov, decoded by the bundled OpenH264
+
+RECORDING AREA:
+  4K: 3120x1755 at (360, 260); 1080p: 1560x878 at (180, 130), corners rounded 24 px (CSS).
+
+EXAMPLES:
+  motion frame PR-1.mp4 PR-1-framed.mp4              whole clip, 4K
+  motion frame PR-3.mp4 PR-3-framed.mp4 24.6 4.7     4.7 s starting at 24.6 s
+  motion frame demo.mp4 demo-framed.mp4 0 10 --1080  1080p output
+  motion frame demo.mkv demo-framed.mp4 --label "DEMO"
+  motion frame --mask mask-4k.png                    the mask PNG (for frame-recording.sh)
+  motion frame --mask mask-1080p.png --1080
 ```
 
 ## motion list

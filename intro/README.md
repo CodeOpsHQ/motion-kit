@@ -24,7 +24,26 @@ Loudness and voiceover space:
 
 ## Make an intro
 
-You only need ffmpeg (4.4 or newer):
+The intro is built into `motion`, so installing motion is enough:
+
+```bash
+motion intro 12.5                            # cinematic (default)  -> CodeOpsHQ-Intro-12.5s-4K-cinematic.mp4
+motion intro 12.5 --sound lofi               # any of the 6 sounds
+motion intro 12.5 --sound all                # one video per sound, to compare (video is rendered only once)
+motion intro 14 my-intro.mp4 --sound original
+motion intro 15 --1080                       # 1080p
+motion intro 15 --audio-only --sound all     # only the sounds, as 24-bit WAVs
+motion intro 45 --no-ending                  # no fade at the end; cut it yourself
+motion intro 12.5 --query "Your Channel" --tagline "Your tagline" --logo logo.png
+```
+
+With ffmpeg installed the sound is AAC in an `.mp4`; without it, motion's built-in encoder writes
+an `.mov` with 24-bit PCM sound. See [docs/intro.md](../docs/intro.md).
+
+### Or with the script
+
+`make-intro.sh` makes the same intro from two pre-rendered pieces of the animation. You only need
+ffmpeg (4.4 or newer):
 
 ```bash
 ./make-intro.sh 12.5                         # cinematic (default)  -> CodeOpsHQ-Intro-12.5s-4K-cinematic.mp4
@@ -38,7 +57,7 @@ You only need ffmpeg (4.4 or newer):
 
 Each run also writes a `-silent` video. If that silent file already exists, the next run reuses it, so changing the sound takes seconds.
 
-**For a voiceover:** start the VO at about **4.5 s**, just after the logo hit. Make the intro **VO length + 5.5 s**. For example, a 9 s VO needs `./make-intro.sh 14.5`. The minimum length is 7 s.
+**For a voiceover:** start the VO at about **4.5 s**, just after the logo hit. Make the intro **VO length + 5.5 s**. For example, a 9 s VO needs `motion intro 14.5` (or `./make-intro.sh 14.5`). The minimum length is 7 s.
 
 ## Change the sound in your editor
 
@@ -51,24 +70,31 @@ For a custom length cut in the editor, use the 45 s **NoEnding** video and the 4
 1. Cut both where you want the intro to end.
 2. Add a 0.5 s dip to black.
 3. Fade the audio over the last 0.7 s.
-4. Put that sound's `exit` WAV so it ends at the cut.
+4. Put that sound's exit sound (`template/assets/intro/<sound>/exit.flac`) so it ends at the cut.
 
 ## How it's built
 
 ```
-pieces/video/   intro_build_6.2s_4K.mp4 + hold_loop_16s_4K.mp4 (seamless 16 s loop)
-pieces/audio/<sound>/   intro_A.wav (all the one-shot sounds) + bed_loop_16s.wav (seamless) + exit.wav + sound.conf
-source/         intro.html (the animation) + render_seg.js
-source/sound/   the six sound designs (Python: numpy, scipy, soundfile) + sounds.py, which builds the pieces
+template/src/intro.rs              the animation (motion; a port of the original HTML/JS version)
+template/assets/codeops-logo.png   the logo
+template/assets/intro/<sound>/     intro_A.flac (all the one-shot sounds) + bed_loop_16s.flac (seamless)
+                                   + exit.flac + sound.conf; 24-bit FLAC, embedded in motion
+pieces/video/                      intro_build_6.2s_4K.mp4 + hold_loop_16s_4K.mp4 (seamless 16 s loop), for make-intro.sh
+source/sound/                      the six sound designs (Python: numpy, scipy, soundfile) + sounds.py, which builds the pieces
 ```
 
-To re-render, delete the old files first, because `render_seg.js` skips existing files:
+To re-render the video pieces for `make-intro.sh` (motion renders them):
+
+```bash
+motion intro 6.2 pieces/video/intro_build_6.2s_4K.mp4 --no-ending --sound none --crf 14 --force
+motion intro 16 pieces/video/hold_loop_16s_4K.mp4 --start 6.2 --no-ending --sound none --crf 14 --force
+```
+
+To rebuild the sounds (then rebuild motion so it embeds them):
 
 ```bash
 cd source
-node render_seg.js ../pieces/video/intro_build_6.2s_4K.mp4 --t0 0   --frames 186 --html intro.html
-node render_seg.js ../pieces/video/hold_loop_16s_4K.mp4    --t0 6.2 --frames 480 --html intro.html
-python3 sound/sounds.py pieces ../pieces/audio                # all 6, or add names: ... cinematic lofi
+python3 sound/sounds.py pieces ../../template/assets/intro    # all 6, or add names: ... cinematic lofi
 ```
 
 Loops stay seamless because everything after 6.2 s repeats every 16 s:
@@ -78,7 +104,7 @@ Loops stay seamless because everything after 6.2 s repeats every 16 s:
 
 `sounds.py` checks each loop when it builds it.
 
-**Search text or tagline:** change `QUERY` and `TAG` in `source/intro.html`. The typing sounds are timed to 10 and 29 characters, so keep the lengths close or adjust `common_ui()` in `sound/synth.py`.
+**Search text or tagline:** `motion intro --query "…" --tagline "…"`. The typing sounds are timed to 10 and 29 characters, so keep the lengths close or adjust `common_ui()` in `sound/synth.py`.
 
 ## Licensing
 

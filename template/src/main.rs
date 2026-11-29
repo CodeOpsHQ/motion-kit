@@ -6,11 +6,18 @@
 //!   motion render podman.yaml out 05_ --transparent  -> overlay without background (ProRes 4444 .mov)
 //!   motion still  podman.yaml stills 15_ --at 6      -> PNG at t = 6 s
 //!   motion watch  podman.yaml 15_ --at 6             -> re-render that PNG every time the file is saved
+//!   motion intro  12.5 --sound lofi                  -> the channel intro, any length, with sound
+//!   motion frame  rec.mp4 rec-framed.mp4             -> a screen recording in the branded frame
+mod audio;
 mod background;
+mod cli;
 mod elements;
 mod fonts;
+mod frame;
 mod helpers;
+mod intro;
 mod mp4mux;
+mod mp4read;
 #[cfg(feature = "builtin-openh264")]
 mod openh264;
 mod output;
@@ -25,7 +32,7 @@ mod x264;
 use anyhow::{Context, Result, bail};
 use background::{Background, Base};
 use clap::{Args, Parser, Subcommand};
-use output::Format;
+use cli::{Encode, Size};
 use rayon::prelude::*;
 use scene::Built;
 use std::path::{Path, PathBuf};
@@ -49,7 +56,10 @@ Render CodeOps HQ motion graphics from scene files (YAML, TOML or RON).
 A scene file describes one video: a list of scenes, each with a length and a list of elements
 (titles, text, diagram boxes, arrows, code boxes, icons, ...) that appear at given times. motion
 renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
-Fonts and H.264 encoders are built in; no browser, Node or recompiling is needed.";
+
+motion also makes the channel intro (`motion intro`, any length, six built-in sounds) and puts
+screen recordings into the branded frame (`motion frame`). Fonts, the logo, the sounds and H.264
+encoders are built in: installing motion alone is enough. ffmpeg is used when it is installed.";
 
 const AFTER_LONG_HELP: &str = "\
 QUICK START:
@@ -60,15 +70,18 @@ QUICK START:
   motion render video.yaml out 05_,15_ --4k   two scenes at 3840x2160
   motion render video.yaml out --transparent  overlays with alpha (ProRes 4444 .mov)
   motion elements node                        fields of one element
+  motion intro 12.5 --sound lofi              the channel intro (12.5 s, 4K, with sound)
+  motion frame rec.mp4 rec-framed.mp4         a screen recording in the branded frame
 
 SCENE FILES:
   The extension picks the syntax: .yaml/.yml, .toml or .ron (same structure in all three).
   Scenes are selected by name prefix: `05_` matches `05_ch1_who-runs-containers`.
   Any number can be an expression with variables: x: \"$x0 + $w / 2\".
 
-ENCODERS (MP4):
+ENCODERS (every command):
   auto (default) uses ffmpeg if it is installed, otherwise the built-in x264, otherwise the
-  built-in OpenH264. MOV and WebM always need ffmpeg. See `motion render --help`.
+  built-in OpenH264. MOV and WebM always need ffmpeg. Sound is AAC in .mp4 with ffmpeg, and
+  24-bit PCM in .mov with a built-in encoder. See `motion render --help`.
 
 MORE:
   Scene guide:  template/SCENE_GUIDE.md (every element and option)
@@ -82,13 +95,13 @@ Existing outputs are skipped (use --force to redo them). Files are written under
 `.part` name and renamed when finished, so an interrupted render never leaves a broken file.";
 
 const RENDER_HELP: &str = "\
-FORMATS:
+FORMATS (--format):
   mp4    H.264, yuv420p, BT.601 limited range (default)
   mov    ProRes 4444 with alpha (default with --transparent; needs ffmpeg)
   webm   VP9 with alpha (needs ffmpeg)
   png    numbered PNG frames in out/<scene>/ (with alpha when --transparent)
 
-ENCODERS (--encoder, MP4 only):
+ENCODERS (--encoder, MP4 only; the same order in every command):
   auto      ffmpeg if installed, else built-in x264, else built-in OpenH264
   ffmpeg    external ffmpeg + libx264, High profile
   x264      built into motion, High profile (GPL-2.0)
@@ -160,6 +173,12 @@ enum Cmd {
     /// Re-render PNG previews every time the scene file is saved (Ctrl+C to stop).
     #[command(long_about = WATCH_LONG_ABOUT, after_long_help = WATCH_HELP)]
     Watch(WatchArgs),
+    /// Make the channel intro: search bar, logo and tagline, any length, with one of six sounds.
+    #[command(long_about = intro::LONG_ABOUT, after_long_help = intro::HELP)]
+    Intro(intro::IntroArgs),
+    /// Put a screen recording into the branded frame (animated background, rounded corners, shadow).
+    #[command(long_about = frame::LONG_ABOUT, after_long_help = frame::HELP)]
+    Frame(frame::FrameArgs),
     /// List the scenes in a file with their lengths and the total.
     #[command(after_long_help = "EXAMPLE:\n  motion list scenes/podman.yaml")]
     List {
@@ -183,22 +202,6 @@ enum Cmd {
     Schema,
 }
 
-#[derive(Args, Clone)]
-struct Size {
-    /// Resolution multiplier: 2 renders a 1920x1080 file at 3840x2160.
-    #[arg(long, default_value_t = 1, value_name = "N", value_parser = clap::value_parser!(u32).range(1..=4))]
-    scale: u32,
-    /// Same as `--scale 2` (3840x2160 for a 1920x1080 file).
-    #[arg(long = "4k")]
-    four_k: bool,
-}
-
-impl Size {
-    fn get(&self) -> u32 {
-        if self.four_k { 2 } else { self.scale }
-    }
-}
-
 #[derive(Args)]
 struct RenderArgs {
     /// Scene file (.yaml, .yml, .toml or .ron).
@@ -210,18 +213,8 @@ struct RenderArgs {
     scenes: String,
     #[command(flatten)]
     size: Size,
-    /// Output format [default: mp4, or mov with --transparent].
-    #[arg(long, value_enum)]
-    format: Option<Format>,
-    /// Leave out the background (base, grid, glow) and keep alpha, for overlays in your editor.
-    #[arg(long)]
-    transparent: bool,
-    /// H.264 encoder for MP4 output.
-    #[arg(long, value_enum, default_value = "auto")]
-    encoder: output::Encoder,
-    /// Re-render scenes even if the output file already exists.
-    #[arg(long, short = 'f')]
-    force: bool,
+    #[command(flatten)]
+    enc: Encode,
 }
 
 #[derive(Args)]
@@ -296,12 +289,14 @@ fn run() -> Result<()> {
         }
         Cmd::Still(a) => {
             let t0 = Instant::now();
-            let job = Job::load(&a.file, &a.scenes, a.size.get(), a.transparent)?;
+            let job = Job::load(&a.file, &a.scenes, a.size.get(1), a.transparent)?;
             job.stills(&a.out_dir, a.at, true)?;
             println!("done in {:.1} s", t0.elapsed().as_secs_f32());
             Ok(())
         }
         Cmd::Render(a) => render(a),
+        Cmd::Intro(a) => intro::run(a),
+        Cmd::Frame(a) => frame::run(a),
         Cmd::Watch(a) => watch(a),
     }
 }
@@ -352,52 +347,23 @@ impl Job {
     }
 }
 
-/// Resolve `--encoder` for `format`: auto = ffmpeg if installed, else built-in x264, else OpenH264.
-fn pick_codec(format: Format, enc: output::Encoder, has_ffmpeg: bool) -> Result<output::Codec> {
-    use output::{Codec, Encoder as E};
-    let missing = |name: &str, feature: &str| anyhow::anyhow!("this build does not include the {name} encoder (built without the {feature} feature); use --encoder ffmpeg or another built-in encoder");
-    Ok(match (format, enc) {
-        (Format::Png, _) => Codec::Ffmpeg,
-        (Format::Mp4, E::X264) if output::BUILTIN_X264 => Codec::X264,
-        (Format::Mp4, E::X264) => return Err(missing("x264", "builtin-x264")),
-        (Format::Mp4, E::Openh264) if output::BUILTIN_OPENH264 => Codec::Openh264,
-        (Format::Mp4, E::Openh264) => return Err(missing("OpenH264", "builtin-openh264")),
-        (Format::Mp4, E::Auto) if !has_ffmpeg && output::BUILTIN_X264 => Codec::X264,
-        (Format::Mp4, E::Auto) if !has_ffmpeg && output::BUILTIN_OPENH264 => Codec::Openh264,
-        (Format::Mp4, E::Auto) if !has_ffmpeg => bail!("ffmpeg was not found on PATH and this build has no built-in encoder; install ffmpeg, or use --format png"),
-        (Format::Mov | Format::Webm, E::X264 | E::Openh264) => bail!("--encoder {} only writes mp4; {format:?} needs ffmpeg", if enc == E::X264 { "x264" } else { "openh264" }),
-        _ if !has_ffmpeg => bail!("ffmpeg was not found on PATH; install it{}", if format == Format::Mp4 { "" } else { ", or use --format png (mov/webm need ffmpeg)" }),
-        _ => Codec::Ffmpeg,
-    })
-}
-
 fn render(a: RenderArgs) -> Result<()> {
     let t_all = Instant::now();
-    let format = a.format.unwrap_or(if a.transparent { Format::Mov } else { Format::Mp4 });
-    if a.transparent && !format.alpha() {
-        bail!("{format:?} can't store transparency; use --format mov, webm or png");
-    }
-    let has_ffmpeg = format != Format::Png && output::ffmpeg_available();
-    let codec = pick_codec(format, a.encoder, has_ffmpeg)?;
-    match codec {
-        output::Codec::X264 => println!("encoding with the built-in x264"),
-        output::Codec::Openh264 => println!("encoding with the built-in OpenH264"),
-        output::Codec::Ffmpeg => {}
-    }
-    let job = Job::load(&a.file, &a.scenes, a.size.get(), a.transparent)?;
+    let (format, codec) = cli::resolve(&a.enc)?;
+    let job = Job::load(&a.file, &a.scenes, a.size.get(1), a.enc.transparent)?;
     std::fs::create_dir_all(&a.out_dir).with_context(|| format!("creating {}", a.out_dir.display()))?;
-    let fps = job.loaded.fps;
+    let fps = a.enc.fps.unwrap_or(job.loaded.fps);
     let size = (job.loaded.width * job.scale, job.loaded.height * job.scale);
     for &i in &job.sel {
         let sc = &job.loaded.scenes[i];
-        if !a.force && output::target(&a.out_dir, &sc.name, format).exists() {
+        if !a.enc.force && output::target(&a.out_dir, &sc.name, format).exists() {
             println!("skip (exists, use --force to redo) {}", sc.name);
             continue;
         }
         let t0 = Instant::now();
         let built = Built::new(&sc.els, job.scale as f32);
         let frames = (sc.dur * fps as f32).round() as u32;
-        output::render_scene(&job.bg, &built, frames, fps, size, job.scale, format, codec, &a.out_dir, &sc.name)?;
+        output::render_scene(&job.bg, &built, frames, fps, size, job.scale, format, codec, a.enc.crf, &a.out_dir, &sc.name)?;
         println!("{}: {} frames in {:.1} s", sc.name, frames, t0.elapsed().as_secs_f32());
     }
     println!("done in {:.1} s", t_all.elapsed().as_secs_f32());
@@ -418,7 +384,7 @@ fn watch(a: WatchArgs) -> Result<()> {
             // editors often write in two steps; give the save a moment to finish
             std::thread::sleep(Duration::from_millis(60));
             let t0 = Instant::now();
-            match Job::load(&a.file, &a.scenes, a.size.get(), false).and_then(|job| job.stills(&a.out, a.at, false).map(|_| job.sel.len())) {
+            match Job::load(&a.file, &a.scenes, a.size.get(1), false).and_then(|job| job.stills(&a.out, a.at, false).map(|_| job.sel.len())) {
                 Ok(n) => println!("[{}] rendered {n} preview(s) in {:.2} s", clock(), t0.elapsed().as_secs_f32()),
                 Err(e) => eprintln!("[{}] error: {e:#}", clock()),
             }

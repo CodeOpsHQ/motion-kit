@@ -11,12 +11,13 @@
 #
 # Sounds: original  bright  soft  cinematic  electronic  lofi
 # Every run also writes a -silent copy of the video. Needs only ffmpeg (4.4 or newer). Minimum length 7 s.
+# The same intro is built into motion: `motion intro 12.5 --sound lofi` (no ffmpeg needed).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 SOUNDS_ALL="original bright soft cinematic electronic lofi"
 LEN="${1:-}"; shift || true
-[[ "$LEN" =~ ^[0-9]+([.][0-9]+)?$ ]] || { sed -n '2,13p' "$0"; exit 1; }
+[[ "$LEN" =~ ^[0-9]+([.][0-9]+)?$ ]] || { sed -n '2,14p' "$0"; exit 1; }
 OUT=""; RES="4K"; ENDING=1; SOUND="cinematic"; AUDIO_ONLY=0
 CRF="${CRF:-15}"; PRESET="${PRESET:-medium}"
 while [ $# -gt 0 ]; do
@@ -31,7 +32,9 @@ while [ $# -gt 0 ]; do
 done
 awk -v l="$LEN" 'BEGIN{exit !(l>=7)}' || { echo "Length must be at least 7 seconds."; exit 1; }
 if [ "$SOUND" = "all" ]; then LIST="$SOUNDS_ALL"; else LIST="$SOUND"; fi
-for s in $LIST; do [ -f "pieces/audio/$s/sound.conf" ] || { echo "Unknown sound '$s'. Use one of: $SOUNDS_ALL all"; exit 1; }; done
+# the sound pieces (FLAC, lossless) are shared with motion, which embeds them
+A=../template/assets/intro
+for s in $LIST; do [ -f "$A/$s/sound.conf" ] || { echo "Unknown sound '$s'. Use one of: $SOUNDS_ALL all"; exit 1; }; done
 
 V=pieces/video
 calc() { awk "BEGIN{printf \"%s\", $1}"; }
@@ -40,16 +43,16 @@ TAG="${LEN}s-${RES}"; [ "$ENDING" = 0 ] && TAG="${LEN}s-NoEnding-${RES}"
 build_audio() {   # build_audio <sound> <out.wav> <pcm codec>
   local s="$1" out="$2" codec="$3" A_LEN FADE EXIT_LEN
   # shellcheck disable=SC1090
-  source "pieces/audio/$s/sound.conf"
+  source "$A/$s/sound.conf"
   local loops; loops=$(calc "int(($LEN-$A_LEN)/16 + 0.999999)"); [ "$loops" -ge 1 ] || loops=1
-  local P="pieces/audio/$s" AF
+  local P="$A/$s" AF
   if [ "$ENDING" = 1 ]; then
     local st; st=$(calc "$LEN-$FADE"); local ms; ms=$(calc "int(($LEN-$EXIT_LEN)*1000+0.5)")
     AF="[0:a][1:a]concat=n=2:v=0:a=1,atrim=duration=${LEN},asetpts=PTS-STARTPTS,afade=t=out:st=${st}:d=${FADE}:curve=qsin[b];[2:a]adelay=delays=${ms}:all=1[w];[b][w]amix=inputs=2:normalize=0:duration=first[a]"
   else
     AF="[0:a][1:a]concat=n=2:v=0:a=1,atrim=duration=${LEN},asetpts=PTS-STARTPTS[a]"
   fi
-  ffmpeg -hide_banner -loglevel error -y -i "$P/intro_A.wav" -stream_loop $((loops-1)) -i "$P/bed_loop_16s.wav" -i "$P/exit.wav" \
+  ffmpeg -hide_banner -loglevel error -y -i "$P/intro_A.flac" -stream_loop $((loops-1)) -i "$P/bed_loop_16s.flac" -i "$P/exit.flac" \
     -filter_complex "$AF" -map "[a]" -t "$LEN" -ar 48000 -c:a "$codec" "$out"
 }
 

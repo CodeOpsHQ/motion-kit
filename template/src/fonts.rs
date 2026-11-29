@@ -9,7 +9,7 @@ use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, Tag};
 use rustybuzz::{Face, Feature, GlyphBuffer, UnicodeBuffer};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use tiny_skia::PathBuilder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -152,11 +152,23 @@ const EMBEDDED: &[(&str, Family, u16, &[u8])] = &[
 /// Fallback fonts for characters the web fonts lack, embedded too so output is identical on every
 /// machine. They reproduce what the old Chrome renders used: the full Inter (arrows) and
 /// Liberation Sans (the `▌` cursor, via the default sans-serif fallback).
-const INTER_FULL: &[u8] = include_bytes!("../fonts/InterVariable-4.1.ttf");
-const LIBERATION: &[(u16, &[u8])] = &[
-    (400, include_bytes!("../fonts/LiberationSans-Regular.ttf")),
-    (700, include_bytes!("../fonts/LiberationSans-Bold.ttf")),
+///
+/// These TTFs are stored deflate-compressed in the binary (build.rs) and restored byte for byte
+/// the first time they are needed.
+static INTER_FULL: Ttf = Ttf(include_bytes!(concat!(env!("OUT_DIR"), "/InterVariable-4.1.ttf.z")), OnceLock::new());
+static LIBERATION: [(u16, Ttf); 2] = [
+    (400, Ttf(include_bytes!(concat!(env!("OUT_DIR"), "/LiberationSans-Regular.ttf.z")), OnceLock::new())),
+    (700, Ttf(include_bytes!(concat!(env!("OUT_DIR"), "/LiberationSans-Bold.ttf.z")), OnceLock::new())),
 ];
+
+/// A compressed embedded font file and its restored bytes.
+struct Ttf(&'static [u8], OnceLock<&'static [u8]>);
+
+impl Ttf {
+    fn bytes(&'static self) -> &'static [u8] {
+        self.1.get_or_init(|| Box::leak(miniz_oxide::inflate::decompress_to_vec(self.0).expect("embedded font is corrupt").into_boxed_slice()))
+    }
+}
 
 fn make_font(data: &'static [u8], wght: Option<f32>) -> Option<Font> {
     let mut face = Face::from_slice(data, 0)?;
@@ -198,12 +210,12 @@ impl Fonts {
         }
         let mut inter_full = vec![];
         for w in [400u16, 500, 600, 700, 800, 900] {
-            list.push(make_font(INTER_FULL, Some(w as f32)).context("parsing InterVariable")?);
+            list.push(make_font(INTER_FULL.bytes(), Some(w as f32)).context("parsing InterVariable")?);
             inter_full.push((w, list.len() - 1));
         }
         let mut liberation = vec![];
-        for (w, bytes) in LIBERATION {
-            list.push(make_font(bytes, None).context("parsing Liberation Sans")?);
+        for (w, bytes) in &LIBERATION {
+            list.push(make_font(bytes.bytes(), None).context("parsing Liberation Sans")?);
             liberation.push((*w, list.len() - 1));
         }
         // Chrome's per-family fallback: Inter text found the system Inter; text in the JBM family

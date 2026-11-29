@@ -23,7 +23,14 @@ per frame (rayon, all cores):  background.rs draws the stage → sprites composi
 output.rs                  frame → YUV/RGBA → sink:
                              ffmpeg pipe · x264.rs (+ x264_shim.c) · openh264.rs · PNG
    ▼
-mp4mux.rs                  MP4 writer for the built-in encoders (faststart, avcC, ctts, colr)
+mp4mux.rs                  MP4 / QuickTime writer for the built-in encoders (faststart, avcC,
+                           ctts, colr; 24-bit lpcm sound track in .mov)
+
+intro.rs                   motion intro: the channel intro animation drawn per frame, the sounds
+                           (audio.rs: FLAC pieces embedded from assets/, mixed like make-intro.sh)
+frame.rs                   motion frame: stage + frame box (helpers/scene) + the recording, read by
+                           ffmpeg or by mp4read.rs + OpenH264's decoder, scaled with Lanczos-3
+cli.rs                     options every rendering command shares (size, format, encoder, crf, fps)
 ```
 
 ## Rendering
@@ -55,6 +62,30 @@ Chrome screenshot:
 
 The details are documented in comments in `text.rs`, `scene.rs` and `background.rs`.
 
+## The intro
+
+`motion intro` is a port of the original `intro.html` animation (the page that `render_seg.js` drove
+through Chrome): the same easing functions, timings and the same seeded particle generator, in f64
+like JavaScript. Every element is drawn per frame: the stage background (the same code as the
+scenes, with the intro's gradient center, grid mask and glow), the search bar, the lens with its
+drop-shadow glow, the reveal disc, 38 particles, the logo (Skia-style mipmaps, then bilinear) and
+the typed tagline.
+
+It was matched against 60 lossless 4K frames captured from the original page in Chrome, plus the
+same frames with transparency. Along the way some Chrome rules were measured and reproduced:
+
+- boxes are laid out in CSS pixels at 1/64 px precision, and each box's left and right edges
+  snap to whole CSS pixels;
+- the glyph advances of the intro's JetBrains Mono are rounded down to whole device pixels, and
+  inline-block carets snap in CSS pixels;
+- `filter: drop-shadow()` uses its length as the standard deviation (box-shadow uses half);
+- image boxes snap to device pixels before their transform.
+
+Positions, sizes, timing and glows match. What still differs is ±1–4 levels in the background
+gradients (Chrome rasterizes in 256 px tiles) and anti-aliasing on text and logo edges, which comes
+from Chrome's own rasterizer. Measured over the reference set: about 50–56 dB PSNR per frame during
+the build, 41–48 dB while the logo is scaling.
+
 ## Scene files
 
 - **One model, three syntaxes.** `scenefile/model.rs` defines the file as serde types. YAML
@@ -81,6 +112,16 @@ The details are documented in comments in `text.rs`, `scene.rs` and `background.
   spooled to a temporary file while encoding. It also writes an edit list that hides the B-frame
   delay, and an `nclx` color box.
 
+## Reading recordings
+
+`motion frame` reads the recording with ffmpeg when it is installed. Otherwise
+[`mp4read.rs`](../template/src/mp4read.rs) parses the MP4/MOV sample tables (stts, ctts, stsc,
+stco/co64, stss, edit list, avcC, colr), and OpenH264's decoder turns the samples into pictures,
+B-frames included. The pictures are converted to RGB with the file's colour matrix (BT.709 for
+untagged HD), and scaled with Lanczos-3 (`fast_image_resize`). Each output frame takes the latest
+picture shown at that time, like ffmpeg's `fps` filter. The two decoders give the same picture to
+within about 47–49 dB.
+
 ## Regression check
 
 The rendering is deterministic, so any change that is not meant to alter the pictures can be checked
@@ -91,7 +132,7 @@ cd template
 cargo build --release && tools/golden.sh render target/release/motion /tmp/before
 # ... make your change ...
 cargo build --release && tools/golden.sh render target/release/motion /tmp/after
-tools/golden.sh compare /tmp/before /tmp/after        # must print "0 of 198 stills differ"
+tools/golden.sh compare /tmp/before /tmp/after        # must print "0 of 218 stills differ"
 SCALE=2 tools/golden.sh render ...                    # the same at 4K
 ```
 

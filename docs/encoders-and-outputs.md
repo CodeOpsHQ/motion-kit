@@ -96,6 +96,25 @@ cargo build --release --no-default-features                                # no 
 
 `motion --version` shows which encoders a binary contains.
 
+## Sound
+
+Only the intro has sound (`motion intro --sound`). It follows the encoder:
+
+| Encoder | Sound | File |
+|---|---|---|
+| ffmpeg | AAC 320 kb/s (Opus in WebM, 24-bit PCM in ProRes MOV) | `.mp4` |
+| built-in x264 / OpenH264 | 24-bit PCM, lossless (QuickTime `lpcm`) | `.mov` |
+
+A file with sound from a built-in encoder is always a QuickTime `.mov`, because MP4 has no widely
+supported uncompressed audio and no good AAC encoder can ship inside a GPL binary. Editors and
+YouTube read these `.mov` files directly.
+
+## Quality
+
+`--crf N` sets the H.264 quality in every command: lower is better, and the default is 17 at 4K
+and 18 below. It is passed to x264 (built in or through ffmpeg) as its CRF; OpenH264 uses the
+quantizer N + 2, which gives about the same quality.
+
 ## Color and compatibility
 
 All MP4 outputs are tagged the same way: BT.601 matrix (`bt470bg`), limited (TV) range. That
