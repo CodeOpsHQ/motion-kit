@@ -49,8 +49,8 @@ by one fast native program, with no browser, no Node and no video editor templat
 - **Every output you need:** H.264 MP4, transparent ProRes 4444 `.mov` and VP9 `.webm` overlays, PNG
   sequences, stills, any canvas size (vertical Shorts too), any fps, 4K.
 - **Standalone.** Fonts and two H.264 encoders (x264 and Cisco's OpenH264) are compiled in, and
-  ffmpeg is used when present. The release binaries are single files for Linux (static), macOS and
-  Windows.
+  ffmpeg is used when present. Release builds are single files for Linux (glibc or fully static),
+  macOS and Windows, on x86_64 and ARM64. A one-line installer is included.
 - **Fast.** Rendering is parallel and native: the whole 7-minute Podman video (30 scenes, 1080p)
   renders in about 3.5 minutes.
 - **Hard to get wrong.** Strict validation with line numbers and "did you mean" suggestions. A
@@ -62,20 +62,47 @@ by one fast native program, with no browser, no Node and no video editor templat
 
 ## Install
 
-**Download** the binary for your platform from the
-[latest release](https://github.com/CodeOpsHQ/motion-kit/releases). It's a single file with nothing
-else to install:
+**Linux and macOS:**
 
-| Platform | File |
-|---|---|
-| Linux x86_64 (static, any distro) | `motion-linux-x86_64` |
-| macOS (Apple silicon) | `motion-macos-arm64` |
-| Windows x86_64 | `motion-windows-x86_64.exe` |
+```sh
+curl -fsSL https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.sh | sh
+```
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.ps1 | iex
+```
+
+The scripts detect your system, download the right build from the
+[latest release](https://github.com/CodeOpsHQ/motion-kit/releases), verify its SHA256 checksum and
+install it for your user. No administrator rights are needed. Then:
 
 ```bash
-chmod +x motion-linux-x86_64 && sudo mv motion-linux-x86_64 /usr/local/bin/motion
 motion --version        # motion 0.1.0 (built-in encoders: x264, openh264)
 ```
+
+Options: pin a version, choose the folder, or remove motion again:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.sh | sh -s -- --version v0.1.0 --dir ~/bin
+curl -fsSL https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.sh | sh -s -- --uninstall
+```
+
+**Or download an archive** from the release yourself. Each one contains the single `motion` binary,
+a README and the license texts:
+
+| Platform | Archive |
+|---|---|
+| Linux x86_64 (**default**, glibc 2.35+) | `motion-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux ARM64 (**default**, glibc 2.35+) | `motion-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| Linux x86_64, fully static (Alpine, older distros) | `motion-<version>-x86_64-unknown-linux-musl.tar.gz` |
+| Linux ARM64, fully static | `motion-<version>-aarch64-unknown-linux-musl.tar.gz` |
+| macOS Apple silicon | `motion-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `motion-<version>-x86_64-apple-darwin.tar.gz` |
+| macOS universal (both in one file) | `motion-<version>-universal-apple-darwin.tar.gz` |
+| Windows x86_64 | `motion-<version>-x86_64-pc-windows-gnu.zip` |
+| Windows ARM64 | `motion-<version>-aarch64-pc-windows-gnullvm.zip` |
 
 **Or build it** with [Rust](https://rustup.rs), a C/C++ compiler, make and (optionally) nasm:
 
@@ -83,8 +110,8 @@ motion --version        # motion 0.1.0 (built-in encoders: x264, openh264)
 cargo install --git https://github.com/CodeOpsHQ/motion-kit codeops-motion
 ```
 
-See [docs/building.md](docs/building.md) for requirements per OS, the static Linux build and build
-options.
+See [docs/building.md](docs/building.md) for the installer options, requirements per OS, the static
+Linux build and build options.
 
 ## Quick start
 

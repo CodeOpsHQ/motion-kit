@@ -85,7 +85,7 @@ Both built-in encoders are Cargo features, on by default:
 
 | Feature | Adds | Build needs |
 |---|---|---|
-| `builtin-x264` | x264 from `template/vendor/` | C compiler, make, sh, tar; `nasm` for full speed |
+| `builtin-x264` | x264 from `template/vendor/` | C compiler, make, sh, tar; on x86, `nasm` for full speed (ARM needs nothing extra) |
 | `builtin-openh264` | OpenH264 via the `openh264` crate | C++ compiler; `nasm` for full speed |
 
 ```bash
