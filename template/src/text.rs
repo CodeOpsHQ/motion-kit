@@ -457,9 +457,9 @@ pub fn glyph_paths(l: &Layout, ox: f32, oy: f32, tag: u8) -> Vec<(Path, Rgba)> {
                 groups.len() - 1
             }
         };
-        // Chrome snaps text baselines to whole device pixels (sprites sit on the device grid).
-        let s = scale();
-        let by = ((oy + g.y) * s).round() / s;
+        // Chrome pixel-snaps the text box (in CSS px, before the device scale) and adds the
+        // integer ascent, so baselines land on whole CSS pixels.
+        let by = (oy + g.y).round();
         f.outline(g.font, g.gid, g.size, ox + g.x, by, &mut groups[idx].1);
     }
     groups.into_iter().filter_map(|(c, pb)| pb.finish().map(|p| (p, c))).collect()
