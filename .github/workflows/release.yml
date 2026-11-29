@@ -43,17 +43,20 @@ jobs:
   windows:
     runs-on: windows-latest
     defaults: { run: { shell: "msys2 {0}", working-directory: template } }
+    # the .exe must run alone: static C runtime and winpthreads, and OpenH264 built without
+    # libstdc++ (src/cxx_rt.c supplies operator new/delete), like the static Linux build
+    env:
+      RUSTFLAGS: "-C target-feature=+crt-static"
+      CXXFLAGS_x86_64_pc_windows_gnu: "-fno-exceptions -fno-rtti"
+      CXXSTDLIB_x86_64_pc_windows_gnu: ""
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
           install: make tar bzip2 mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-rust
-      # link the MinGW runtime (libstdc++, libgcc, winpthread) statically: the .exe must run alone
       - run: cargo build --release
-        env: { RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=-static" }
       - run: cargo test --release
-        env: { RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=-static" }
       - name: check the exe needs no MinGW DLLs
         run: |
           ldd target/release/motion.exe

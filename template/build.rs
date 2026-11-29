@@ -16,8 +16,13 @@ fn main() {
     println!("cargo:rerun-if-env-changed=PATH");
     println!("cargo:rerun-if-changed=src/cxx_rt.c");
     let target = env::var("TARGET").unwrap();
-    if target.contains("musl") && env::var_os("CARGO_FEATURE_BUILTIN_OPENH264").is_some() {
-        // OpenH264 is C++; the static musl build has no libstdc++ (see build-static.sh)
+    // OpenH264 is C++. When the build opts out of libstdc++ by setting CXXSTDLIB_<target> to ""
+    // (build-static.sh for musl, which has no libstdc++; the Windows CI job, so the .exe needs no
+    // MinGW DLLs), provide the few C++ runtime functions OpenH264 uses (src/cxx_rt.c).
+    let stdlib_var = format!("CXXSTDLIB_{}", target.replace('-', "_"));
+    println!("cargo:rerun-if-env-changed={stdlib_var}");
+    let no_cxx_stdlib = env::var(&stdlib_var).is_ok_and(|v| v.is_empty());
+    if no_cxx_stdlib && env::var_os("CARGO_FEATURE_BUILTIN_OPENH264").is_some() {
         // whole-archive: the linker sees this library before OpenH264, which needs its symbols
         cc::Build::new().file("src/cxx_rt.c").cargo_metadata(false).compile("cxxrt");
         println!("cargo:rustc-link-search=native={}", env::var("OUT_DIR").unwrap());
@@ -42,8 +47,8 @@ fn main() {
     // again makes the linker pick up the host's glibc libm.a ("undefined reference to errno").
     let musl = target.contains("musl");
     if !target.contains("msvc") && !musl {
-        // x264 uses POSIX threads (winpthreads on MinGW)
-        println!("cargo:rustc-link-lib=pthread");
+        // x264 uses POSIX threads; on MinGW link winpthreads statically (no libwinpthread-1.dll)
+        println!("cargo:rustc-link-lib={}pthread", if target.contains("windows") { "static=" } else { "" });
     }
     if !target.contains("windows") && !musl {
         println!("cargo:rustc-link-lib=m");
