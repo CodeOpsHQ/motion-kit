@@ -1,3 +1,7 @@
+!./backgrounds/codeops-bg-frame-loop-1080p.mp4
+!./backgrounds/codeops-bg-frame-loop-4k.mp4
+!./backgrounds/codeops-bg-loop-1080p.mp4
+!./backgrounds/codeops-bg-loop-4k.mp4
 # build output
 template/target/
 template/out*/

@@ -1,0 +1,6 @@
+# keep generated/text files LF on every platform
+*.json text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.ron text eol=lf
+*.sh text eol=lf

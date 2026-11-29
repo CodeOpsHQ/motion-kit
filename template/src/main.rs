@@ -309,7 +309,9 @@ mod tests {
     #[test]
     fn schema_file_is_current() {
         let now = serde_json::to_string_pretty(&schemars::schema_for!(crate::scenefile::model::SceneFile)).unwrap();
-        assert_eq!(now.trim(), include_str!("../scene.schema.json").trim(), "scene.schema.json is stale: run `motion schema > scene.schema.json`");
+        // git may check the file out with CRLF line endings (Windows)
+        let file = include_str!("../scene.schema.json").replace("\r\n", "\n");
+        assert_eq!(now.trim(), file.trim(), "scene.schema.json is stale: run `motion schema > scene.schema.json`");
     }
 
     /// The same demo written in YAML, TOML and RON parses to the same scenes.

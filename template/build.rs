@@ -30,11 +30,14 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", prefix.join("lib").display());
     println!("cargo:rustc-link-lib=static=x264");
     let target = env::var("TARGET").unwrap();
-    if !target.contains("msvc") {
+    // musl's libc.a (linked by Rust itself) already contains pthread and libm; asking for them
+    // again makes the linker pick up the host's glibc libm.a ("undefined reference to errno").
+    let musl = target.contains("musl");
+    if !target.contains("msvc") && !musl {
         // x264 uses POSIX threads (winpthreads on MinGW)
         println!("cargo:rustc-link-lib=pthread");
     }
-    if !target.contains("windows") {
+    if !target.contains("windows") && !musl {
         println!("cargo:rustc-link-lib=m");
     }
     if target.contains("linux") && !target.contains("musl") {
