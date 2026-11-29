@@ -244,11 +244,18 @@ struct Tok {
     styles: Vec<(TStyle, usize)>,
 }
 
-fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
+/// A shaped glyph with the index of its source character and its advance (incl. letter-spacing).
+struct SGlyph {
+    g: Glyph,
+    ci: usize,
+    adv: f32,
+}
+
+/// Shape a whole hard line at once (Chrome shapes across spaces and element boundaries, so
+/// kerning around spaces and between differently colored spans is kept).
+fn shape_line(chars: &[(char, TStyle)]) -> Vec<SGlyph> {
     let f = fonts();
-    let mut glyphs = vec![];
-    let mut x = 0.0;
-    let mut styles: Vec<(TStyle, usize)> = vec![];
+    let mut out = vec![];
     // Chrome on Linux positions glyphs at sub-pixel precision only when the device scale is > 1;
     // at 1x, advances are rounded to whole pixels.
     let snap = scale() <= 1.0;
@@ -273,26 +280,41 @@ fn shape_piece(chars: &[(char, TStyle)], space: bool) -> Tok {
         let buf = f.shape(font, &s, st.ls != 0.0);
         let k = st.size / f.list[font].upm;
         for (info, pos) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
-            let cst = run[byte_to_char[info.cluster as usize]].1;
-            glyphs.push(Glyph {
-                font,
-                gid: info.glyph_id as u16,
-                size: st.size,
-                x: x + pos.x_offset as f32 * k,
-                y: -(pos.y_offset as f32) * k,
-                color: cst.color,
-                tag: cst.tag,
-                tag_in: cst.tag_in,
-            });
+            let ci = byte_to_char[info.cluster as usize];
+            let cst = run[ci].1;
             let adv = pos.x_advance as f32 * k;
-            x += if snap { adv.round() } else { adv } + st.ls;
-        }
-        for (_, cst) in run {
-            if !styles.contains(&(*cst, font)) {
-                styles.push((*cst, font));
-            }
+            out.push(SGlyph {
+                g: Glyph {
+                    font,
+                    gid: info.glyph_id as u16,
+                    size: st.size,
+                    x: pos.x_offset as f32 * k,
+                    y: -(pos.y_offset as f32) * k,
+                    color: cst.color,
+                    tag: cst.tag,
+                    tag_in: cst.tag_in,
+                },
+                ci: i + ci,
+                adv: if snap { adv.round() } else { adv } + st.ls,
+            });
         }
         i = j;
+    }
+    out
+}
+
+/// The glyphs of characters [a, b) of a shaped line as a token.
+fn make_tok(line: &[(char, TStyle)], shaped: &[SGlyph], a: usize, b: usize, space: bool) -> Tok {
+    let mut glyphs = vec![];
+    let mut styles: Vec<(TStyle, usize)> = vec![];
+    let mut x = 0.0;
+    for sg in shaped.iter().filter(|sg| sg.ci >= a && sg.ci < b) {
+        glyphs.push(Glyph { x: x + sg.g.x, ..sg.g });
+        x += sg.adv;
+        let key = (line[sg.ci].1, sg.g.font);
+        if !styles.contains(&key) {
+            styles.push(key);
+        }
     }
     Tok { glyphs, w: x, space, styles }
 }
@@ -351,6 +373,7 @@ pub fn layout(items: &[Item], base: &TStyle, flow: &Flow) -> Layout {
         while hl.last().is_some_and(|c| c.0 == ' ') {
             hl.pop();
         }
+        let shaped = shape_line(&hl);
         let mut toks: Vec<Tok> = vec![];
         let mut i = 0;
         while i < hl.len() {
@@ -359,7 +382,7 @@ pub fn layout(items: &[Item], base: &TStyle, flow: &Flow) -> Layout {
             while j < hl.len() && (hl[j].0 == ' ') == sp && !sp {
                 j += 1;
             }
-            toks.push(shape_piece(&hl[i..j], sp));
+            toks.push(make_tok(&hl, &shaped, i, j, sp));
             i = j;
         }
         let mut cur = VLine { toks: vec![], w: 0.0 };
