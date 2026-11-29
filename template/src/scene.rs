@@ -94,8 +94,11 @@ impl Prim {
                 if let Some((w, col)) = border.filter(|b| b.0 > 0.0 && b.1.visible()) {
                     if *dashed {
                         let r = R::new(rect.x + w / 2.0, rect.y + w / 2.0, rect.w - w, rect.h - w);
-                        if let Some(p) = rrect(r, radii.map(|v| (v - w / 2.0).max(0.0))) {
-                            let stroke = Stroke { width: w, dash: StrokeDash::new(vec![3.0 * w, 2.0 * w], 0.0), ..Default::default() };
+                        let cr = radii.map(|v| (v - w / 2.0).max(0.0));
+                        if let Some(p) = rrect(r, cr) {
+                            let len = 2.0 * (r.w + r.h) + (std::f32::consts::FRAC_PI_2 - 2.0) * cr.iter().sum::<f32>();
+                            let dash = dash_pattern(len, w).and_then(|(d, g)| StrokeDash::new(vec![d, g], 0.0));
+                            let stroke = Stroke { width: w, dash, ..Default::default() };
                             pix.stroke_path(&p, &paint(col), &stroke, tf, None);
                         }
                     } else if let Some(ring) = border_ring(*rect, *radii, w) {
@@ -133,6 +136,27 @@ impl Prim {
             }
         }
     }
+}
+
+/// Chrome's dashed border (Blink `StrokeData::SetupPaintDashPathEffect`): dashes of 2w with gaps of
+/// w (3w / 2w for borders under 3px), drawn along the border's center line as one closed path
+/// starting at the top-left, with the gap stretched so a whole number of dashes fits.
+fn dash_pattern(len: f32, w: f32) -> Option<(f32, f32)> {
+    let (dash, gap) = if w >= 3.0 { (2.0 * w, w) } else { (3.0 * w, 2.0 * w) };
+    if len <= 2.0 * dash {
+        return None;
+    }
+    if len <= 2.0 * dash + gap {
+        let m = len / (2.0 * dash + gap);
+        return Some((dash * m, gap * m));
+    }
+    // SelectBestDashGap, closed path: as many gaps as dashes
+    let n_min = ((len + gap) / (dash + gap)).floor();
+    let n_max = n_min + 1.0;
+    let g_min = (len - n_min * dash) / n_min;
+    let g_max = (len - n_max * dash) / n_max;
+    let g = if g_max <= 0.0 || (g_min - gap).abs() < (g_max - gap).abs() { g_min } else { g_max };
+    Some((dash, g))
 }
 
 #[derive(Clone, Debug)]
