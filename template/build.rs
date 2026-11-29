@@ -1,0 +1,79 @@
+//! Builds the bundled x264 encoder (feature `builtin-x264`, on by default) from the vendored
+//! source in vendor/, plus a small C shim (src/x264_shim.c) that the Rust code calls.
+//!
+//! Needs a C compiler, make, a POSIX shell and tar (with bzip2); `nasm` makes x264 several times
+//! faster and is used when found. Build without it: `cargo build --no-default-features`.
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn main() {
+    println!("cargo:rustc-check-cfg=cfg(x264)");
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/x264_shim.c");
+    println!("cargo:rerun-if-changed=vendor/x264-stable.tar.bz2");
+    println!("cargo:rerun-if-env-changed=PATH");
+    if env::var_os("CARGO_FEATURE_BUILTIN_X264").is_none() {
+        return;
+    }
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let prefix = out.join("x264");
+    let lib = prefix.join("lib").join("libx264.a");
+    let has_nasm = Command::new("nasm").arg("-v").output().is_ok_and(|o| o.status.success());
+    let stamp = out.join(format!("x264-built-{}", if has_nasm { "asm" } else { "noasm" }));
+    if !(lib.exists() && stamp.exists()) {
+        build_x264(&out, &prefix, has_nasm);
+        std::fs::write(&stamp, "").unwrap();
+    }
+    cc::Build::new().file("src/x264_shim.c").include(prefix.join("include")).warnings(false).compile("x264shim");
+    println!("cargo:rustc-link-search=native={}", prefix.join("lib").display());
+    println!("cargo:rustc-link-lib=static=x264");
+    let target = env::var("TARGET").unwrap();
+    if !target.contains("windows") {
+        println!("cargo:rustc-link-lib=pthread");
+        println!("cargo:rustc-link-lib=m");
+    }
+    if target.contains("linux") && !target.contains("musl") {
+        println!("cargo:rustc-link-lib=dl");
+    }
+    println!("cargo:rustc-cfg=x264");
+}
+
+fn run(cmd: &mut Command, what: &str) {
+    let status = cmd.status().unwrap_or_else(|e| panic!("{what}: could not start ({e}). The bundled x264 needs a C compiler, make, sh and tar; or build with --no-default-features"));
+    if !status.success() {
+        panic!("{what} failed ({status}). Build without the bundled encoder: cargo build --no-default-features");
+    }
+}
+
+fn build_x264(out: &Path, prefix: &Path, has_nasm: bool) {
+    let src_root = out.join("x264-src");
+    let _ = std::fs::remove_dir_all(&src_root);
+    std::fs::create_dir_all(&src_root).unwrap();
+    let tarball = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor/x264-stable.tar.bz2");
+    run(Command::new("tar").arg("xjf").arg(&tarball).arg("-C").arg(&src_root), "extracting vendor/x264-stable.tar.bz2");
+    let src = src_root.join("x264-stable");
+
+    // use the same C compiler cargo would (matters when cross-compiling, e.g. to musl)
+    let cc = cc::Build::new().get_compiler();
+    let mut conf = Command::new("sh");
+    conf.current_dir(&src)
+        .arg("./configure")
+        .arg(format!("--prefix={}", prefix.display()))
+        .args(["--enable-static", "--enable-pic", "--disable-cli", "--disable-opencl", "--bit-depth=8", "--chroma-format=420"])
+        .args(["--disable-avs", "--disable-swscale", "--disable-lavf", "--disable-ffms", "--disable-gpac", "--disable-lsmash"])
+        .env("CC", cc.path());
+    let host = env::var("HOST").unwrap();
+    let target = env::var("TARGET").unwrap();
+    if host != target {
+        conf.arg(format!("--host={}", target.replace("-unknown", "")));
+    }
+    if !has_nasm {
+        println!("cargo:warning=nasm not found: building x264 without assembly (encoding will be several times slower). Install nasm and rebuild for full speed.");
+        conf.arg("--disable-asm");
+    }
+    run(&mut conf, "configuring x264");
+    let jobs = env::var("NUM_JOBS").unwrap_or_else(|_| "4".into());
+    run(Command::new("make").current_dir(&src).arg(format!("-j{jobs}")), "building x264");
+    run(Command::new("make").current_dir(&src).arg("install-lib-static"), "installing x264");
+}

@@ -82,7 +82,8 @@ pub fn configure(c: &Custom) -> Result<()> {
 
 /// Font file bytes, read once per path and kept for the program's lifetime (fonts borrow them).
 fn file_bytes(path: &Path) -> Result<&'static [u8]> {
-    static CACHE: Mutex<Option<HashMap<PathBuf, (std::time::SystemTime, &'static [u8])>>> = Mutex::new(None);
+    type Cache = HashMap<PathBuf, (std::time::SystemTime, &'static [u8])>;
+    static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).with_context(|| format!("font file {}", path.display()))?;
     let mut cache = CACHE.lock().unwrap();
     let map = cache.get_or_insert_with(HashMap::new);

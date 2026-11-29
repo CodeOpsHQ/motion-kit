@@ -121,7 +121,7 @@ impl Palette {
                 8 => Ok(hex(v >> 8).alpha((v & 0xFF) as f32 / 255.0)),
                 3 => {
                     let (r, g, b) = ((v >> 8) & 0xF, (v >> 4) & 0xF, v & 0xF);
-                    Ok(hex((r * 17) << 16 | (g * 17) << 8 | b * 17))
+                    Ok(hex(((r * 17) << 16) | ((g * 17) << 8) | (b * 17)))
                 }
                 _ => Err(format!("bad hex color {s:?} (use #RRGGBB or #RRGGBBAA)")),
             };

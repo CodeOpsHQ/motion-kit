@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "CodeOps HQ motion graphics: scene files (YAML/TOML/RON) rendered to video or PNG (no browser)"
 publish = false
+license = "GPL-2.0-or-later"  # because of the bundled x264; build with --no-default-features to leave it out
 
 [[bin]]
 name = "motion"
@@ -24,6 +25,15 @@ toml = { version = "1", features = ["preserve_order"] }
 ron = "0.12"
 indexmap = { version = "2", features = ["serde"] }
 schemars = { version = "1", features = ["indexmap2"] }
+
+[features]
+default = ["builtin-x264"]
+# Bundle the x264 H.264 encoder (vendor/, GPL-2.0) so MP4 output works without ffmpeg.
+# Needs a C compiler, make, sh and tar at build time (nasm for full speed).
+builtin-x264 = []
+
+[build-dependencies]
+cc = "1"
 
 [profile.release]
 opt-level = 3

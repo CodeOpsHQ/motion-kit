@@ -106,6 +106,19 @@ pub fn rgba_to_yuv420(fr: &Pixmap, out: &mut [u8]) {
     }
 }
 
+/// Which H.264 encoder writes MP4 files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Encoder {
+    /// ffmpeg if it is installed, otherwise the built-in x264
+    Auto,
+    /// external ffmpeg (libx264)
+    Ffmpeg,
+    /// the x264 encoder built into this program
+    X264,
+}
+
+pub const BUILTIN_X264: bool = cfg!(x264);
+
 pub fn ffmpeg_available() -> bool {
     Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -114,6 +127,26 @@ pub fn ffmpeg_available() -> bool {
 enum Sink {
     Ffmpeg { child: Child, stdin: ChildStdin },
     Png { dir: PathBuf },
+    #[cfg(x264)]
+    X264 { enc: crate::x264::Encoder, mux: crate::mp4mux::Mp4Writer, pts: i64 },
+}
+
+impl Sink {
+    /// Called on the writer thread for each finished frame payload, in order.
+    fn write(&mut self, data: &[u8]) -> Result<()> {
+        match self {
+            Sink::Ffmpeg { stdin, .. } => stdin.write_all(data).context("writing frames to ffmpeg"),
+            Sink::Png { .. } => Ok(()),
+            #[cfg(x264)]
+            Sink::X264 { enc, mux, pts } => {
+                if let Some(p) = enc.encode(data, *pts)? {
+                    mux.add(&p.data, p.pts, p.dts, p.key)?;
+                }
+                *pts += 1;
+                Ok(())
+            }
+        }
+    }
 }
 
 /// Per-frame payload format the render threads produce.
@@ -144,7 +177,7 @@ fn spawn_ffmpeg(format: Format, (w, h): (u32, u32), fps: u32, crf: &str, out: &P
 
 /// Render one scene to `dir` in `format`. Writes to a `.part` name and renames when done.
 #[allow(clippy::too_many_arguments)]
-pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h): (u32, u32), scale: u32, format: Format, dir: &Path, name: &str) -> Result<()> {
+pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h): (u32, u32), scale: u32, format: Format, builtin: bool, dir: &Path, name: &str) -> Result<()> {
     let fin = target(dir, name, format);
     let tmp = match format {
         Format::Png => dir.join(format!("{name}.part")),
@@ -159,7 +192,17 @@ pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h
             std::fs::create_dir_all(&tmp)?;
             (Sink::Png { dir: tmp.clone() }, Payload::None)
         }
+        #[cfg(x264)]
+        Format::Mp4 if builtin => {
+            let mut enc = crate::x264::Encoder::open(w, h, fps, crf.parse().unwrap(), "veryfast")?;
+            let (sps, pps) = enc.headers()?;
+            let mux = crate::mp4mux::Mp4Writer::new(w, h, fps, sps, pps, dir.join(format!("{name}.part.h264")))?;
+            (Sink::X264 { enc, mux, pts: 0 }, Payload::Yuv420)
+        }
         Format::Mp4 => {
+            if builtin {
+                bail!("this build has no built-in encoder (built without the builtin-x264 feature); use --encoder ffmpeg");
+            }
             let (child, stdin) = spawn_ffmpeg(format, (w, h), fps, crf, &tmp)?;
             (Sink::Ffmpeg { child, stdin }, Payload::Yuv420)
         }
@@ -183,17 +226,12 @@ pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h
     type Buf = (Pixmap, Vec<u8>);
     let (to_writer, writer_rx) = mpsc::sync_channel::<(Vec<Buf>, usize)>(1);
     let (to_render, free_rx) = mpsc::channel::<Vec<Buf>>();
-    let mut stdin = match &mut sink {
-        Sink::Ffmpeg { stdin, .. } => Some(stdin),
-        Sink::Png { .. } => None,
-    };
+    let sink_ref = &mut sink;
     let render_result = std::thread::scope(|sc| -> Result<()> {
-        let writer = sc.spawn(move || -> std::io::Result<()> {
+        let writer = sc.spawn(move || -> Result<()> {
             for (bufs, n) in writer_rx {
-                if let Some(stdin) = stdin.as_deref_mut() {
-                    for (_, data) in &bufs[..n] {
-                        stdin.write_all(data)?;
-                    }
+                for (_, data) in &bufs[..n] {
+                    sink_ref.write(data)?;
                 }
                 let _ = to_render.send(bufs);
             }
@@ -235,21 +273,30 @@ pub fn render_scene(bg: &Background, built: &Built, frames: u32, fps: u32, (w, h
             start += n as u32;
         }
         drop(to_writer);
-        let w = writer.join().unwrap().context("writing frames to ffmpeg");
+        let w = writer.join().unwrap();
         if let Some(e) = err {
             return Err(e);
         }
         w
     });
-    if let Sink::Ffmpeg { mut child, stdin } = sink {
-        drop(stdin);
-        let status = child.wait()?;
-        render_result?;
-        if !status.success() {
-            bail!("ffmpeg failed for {name}");
+    match sink {
+        Sink::Ffmpeg { mut child, stdin } => {
+            drop(stdin);
+            let status = child.wait()?;
+            render_result?;
+            if !status.success() {
+                bail!("ffmpeg failed for {name}");
+            }
         }
-    } else {
-        render_result?;
+        Sink::Png { .. } => render_result?,
+        #[cfg(x264)]
+        Sink::X264 { mut enc, mut mux, .. } => {
+            render_result?;
+            while let Some(p) = enc.flush()? {
+                mux.add(&p.data, p.pts, p.dts, p.key)?;
+            }
+            mux.finish(&tmp)?;
+        }
     }
     if fin.exists() && format == Format::Png {
         std::fs::remove_dir_all(&fin)?;

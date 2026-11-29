@@ -8,12 +8,15 @@
 mod background;
 mod fonts;
 mod helpers;
+mod mp4mux;
 mod output;
 mod paint;
 mod scene;
 mod scenefile;
 mod text;
 mod theme;
+#[cfg(x264)]
+mod x264;
 
 use anyhow::{Context, Result, bail};
 use background::{Background, Base};
@@ -83,6 +86,9 @@ struct RenderArgs {
     /// No background (base, grid, glow): keeps alpha, for overlays in your editor.
     #[arg(long)]
     transparent: bool,
+    /// H.264 encoder for MP4 output.
+    #[arg(long, value_enum, default_value = "auto")]
+    encoder: output::Encoder,
     /// Re-render scenes even if the output already exists.
     #[arg(long, short = 'f')]
     force: bool,
@@ -221,8 +227,31 @@ fn render(a: RenderArgs) -> Result<()> {
     if a.transparent && !format.alpha() {
         bail!("{format:?} can't store transparency; use --format mov, webm or png");
     }
-    if format != Format::Png && !output::ffmpeg_available() {
-        bail!("ffmpeg was not found on PATH; install it, or use --format png");
+    let has_ffmpeg = format != Format::Png && output::ffmpeg_available();
+    let builtin = match (format, a.encoder) {
+        (Format::Png, _) => false,
+        (Format::Mp4, output::Encoder::X264) => {
+            if !output::BUILTIN_X264 {
+                bail!("this build has no built-in encoder (built without the builtin-x264 feature)");
+            }
+            true
+        }
+        (Format::Mp4, output::Encoder::Auto) if !has_ffmpeg => {
+            if !output::BUILTIN_X264 {
+                bail!("ffmpeg was not found on PATH and this build has no built-in encoder; install ffmpeg, or use --format png");
+            }
+            true
+        }
+        (Format::Mov | Format::Webm, output::Encoder::X264) => bail!("--encoder x264 only writes mp4; {format:?} needs ffmpeg"),
+        _ => {
+            if !has_ffmpeg {
+                bail!("ffmpeg was not found on PATH; install it{}", if format == Format::Mp4 { "" } else { ", or use --format png (mov/webm need ffmpeg)" });
+            }
+            false
+        }
+    };
+    if builtin {
+        println!("encoding with the built-in x264");
     }
     let job = Job::load(&a.file, &a.scenes, a.size.get(), a.transparent)?;
     std::fs::create_dir_all(&a.out_dir).with_context(|| format!("creating {}", a.out_dir.display()))?;
@@ -237,7 +266,7 @@ fn render(a: RenderArgs) -> Result<()> {
         let t0 = Instant::now();
         let built = Built::new(&sc.els, job.scale as f32);
         let frames = (sc.dur * fps as f32).round() as u32;
-        output::render_scene(&job.bg, &built, frames, fps, size, job.scale, format, &a.out_dir, &sc.name)?;
+        output::render_scene(&job.bg, &built, frames, fps, size, job.scale, format, builtin, &a.out_dir, &sc.name)?;
         println!("{}: {} frames in {:.1} s", sc.name, frames, t0.elapsed().as_secs_f32());
     }
     println!("done in {:.1} s", t_all.elapsed().as_secs_f32());
