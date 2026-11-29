@@ -134,7 +134,7 @@ impl Fonts {
         Self::match_weight(if fam == Family::Mono { &self.mono } else { &self.inter }, weight)
     }
 
-    /// Font index used to draw `ch` (primary font, else a system fallback).
+    /// Font index used to draw `ch` (primary font, else an embedded fallback).
     pub fn resolve(&self, fam: Family, weight: u16, ch: char) -> usize {
         let p = self.primary(fam, weight);
         if ch.is_whitespace() || ch.is_control() || self.list[p].face.glyph_index(ch).is_some() {
