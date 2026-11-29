@@ -2,8 +2,8 @@
 //! Builds the bundled x264 encoder (feature `builtin-x264`, on by default) from the vendored
 //! source in vendor/, plus a small C shim (src/x264_shim.c) that the Rust code calls.
 //!
-//! Needs a C compiler, make, a POSIX shell and tar (with bzip2); `nasm` makes x264 several times
-//! faster and is used when found. Build without it: `cargo build --no-default-features`.
+//! Needs a C compiler, make, a POSIX shell and tar (with bzip2). On x86/x86_64, `nasm` makes x264
+//! several times faster and is used when found; on ARM the assembly needs no extra tool. Build without it: `cargo build --no-default-features`.
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -34,10 +34,13 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let prefix = out.join("x264");
     let lib = prefix.join("lib").join("libx264.a");
-    let has_nasm = Command::new("nasm").arg("-v").output().is_ok_and(|o| o.status.success());
-    let stamp = out.join(format!("x264-built-{}", if has_nasm { "asm" } else { "noasm" }));
+    // x264's x86 assembly needs nasm; on ARM (and others) it is assembled by the C compiler
+    let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
+    let needs_nasm = arch == "x86_64" || arch == "x86";
+    let use_asm = !needs_nasm || Command::new("nasm").arg("-v").output().is_ok_and(|o| o.status.success());
+    let stamp = out.join(format!("x264-built-{}", if use_asm { "asm" } else { "noasm" }));
     if !(lib.exists() && stamp.exists()) {
-        build_x264(&out, &prefix, has_nasm);
+        build_x264(&out, &prefix, use_asm);
         std::fs::write(&stamp, "").unwrap();
     }
     cc::Build::new().file("src/x264_shim.c").include(prefix.join("include")).warnings(false).compile("x264shim");
@@ -66,7 +69,7 @@ fn run(cmd: &mut Command, what: &str) {
     }
 }
 
-fn build_x264(out: &Path, prefix: &Path, has_nasm: bool) {
+fn build_x264(out: &Path, prefix: &Path, use_asm: bool) {
     let src_root = out.join("x264-src");
     let _ = std::fs::remove_dir_all(&src_root);
     std::fs::create_dir_all(&src_root).unwrap();
@@ -88,7 +91,7 @@ fn build_x264(out: &Path, prefix: &Path, has_nasm: bool) {
     if host != target {
         conf.arg(format!("--host={}", target.replace("-unknown", "")));
     }
-    if !has_nasm {
+    if !use_asm {
         println!("cargo:warning=nasm not found: building x264 without assembly (encoding will be several times slower). Install nasm and rebuild for full speed.");
         conf.arg("--disable-asm");
     }
