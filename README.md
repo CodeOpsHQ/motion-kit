@@ -86,7 +86,7 @@ install it for your user, with tab completion for bash, zsh, fish and PowerShell
 rights are needed. Then:
 
 ```bash
-motion --version        # motion 0.2.0 (built-in encoders: x264, openh264)
+motion --version        # motion 0.2.1 (built-in encoders: x264, openh264)
 ```
 
 Options: pin a version, choose the folder, or remove motion again:
