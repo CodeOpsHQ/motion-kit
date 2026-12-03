@@ -7,16 +7,27 @@ use serde_json::Value;
 /// Animation fields shared by most elements; listed last, after the element's own fields.
 const ANIM: [&str; 4] = ["in", "anim", "dur", "out"];
 
-pub fn print(name: Option<&str>) -> Result<()> {
+/// Every element: (name, schema of its value, description).
+fn elements() -> Result<Vec<(String, Value, String)>> {
     let schema = serde_json::to_value(schemars::schema_for!(crate::scenefile::model::SceneFile))?;
     let defs = &schema["$defs"];
-    let mut els: Vec<(String, Value, String)> = vec![]; // (name, schema of its value, description)
+    let mut els = vec![];
     for v in defs["Element"]["oneOf"].as_array().into_iter().flatten() {
         let Some((key, val)) = v["properties"].as_object().and_then(|m| m.iter().next()) else { continue };
         let body = resolve(defs, val);
         let desc = text(v).or_else(|| text(&body)).unwrap_or_default();
         els.push((key.clone(), body, desc));
     }
+    Ok(els)
+}
+
+/// Element names with their one-line descriptions (for shell completion).
+pub fn names() -> Vec<(String, String)> {
+    elements().unwrap_or_default().into_iter().map(|(n, _, d)| (n, first_sentence(&d).to_string())).collect()
+}
+
+pub fn print(name: Option<&str>) -> Result<()> {
+    let els = elements()?;
     match name {
         None => {
             println!("Elements (write them as `- name: {{ fields }}` in a scene's `elements:` list):\n");

@@ -907,7 +907,7 @@ pub struct IntroArgs {
     /// Output file [default: CodeOpsHQ-Intro-<length>s-<4K|1080p>-<sound>.mp4].
     pub output: Option<std::path::PathBuf>,
     /// Sound: original, bright, soft, cinematic, electronic, lofi, all or none.
-    #[arg(long, default_value = DEFAULT_SOUND, value_name = "NAME")]
+    #[arg(long, default_value = DEFAULT_SOUND, value_name = "NAME", add = crate::complete::sounds())]
     pub sound: String,
     /// No fade at the end (to cut the intro yourself).
     #[arg(long)]
@@ -922,7 +922,7 @@ pub struct IntroArgs {
     #[arg(long, default_value = DEFAULT_TAGLINE, value_name = "TEXT")]
     pub tagline: String,
     /// Another logo (PNG with transparency), fitted into the logo area.
-    #[arg(long, value_name = "FILE.png")]
+    #[arg(long, value_name = "FILE.png", add = crate::complete::png_files())]
     pub logo: Option<std::path::PathBuf>,
     /// Write one PNG of the moment at SECONDS instead of a video.
     #[arg(long, value_name = "SECONDS")]

@@ -11,6 +11,7 @@
 mod audio;
 mod background;
 mod cli;
+mod complete;
 mod elements;
 mod fonts;
 mod frame;
@@ -145,6 +146,28 @@ EXAMPLES:
   motion elements           every element with a one-line description
   motion elements node      all fields of `node`, with types and descriptions";
 
+const COMPLETIONS_LONG_ABOUT: &str = "\
+Print the shell completion script for bash, zsh, fish or PowerShell.
+
+The install scripts set completions up for you. The script is small: on every Tab it asks motion
+itself, so completions always match the installed version. Besides commands and options, Tab
+completes scene files, scene names from the file on the command line (render, still, watch),
+formats, encoders, sounds and element names.";
+
+const COMPLETIONS_HELP: &str = "\
+SETUP (if you did not use the install script):
+  bash        motion completions bash > ~/.local/share/bash-completion/completions/motion
+              (or add to ~/.bashrc:  source <(motion completions bash))
+  zsh         motion completions zsh > ~/.local/share/zsh/site-functions/_motion
+              and in ~/.zshrc, before compinit:  fpath=(~/.local/share/zsh/site-functions $fpath)
+              (or add to ~/.zshrc, after compinit:  source <(motion completions zsh))
+  fish        motion completions fish > ~/.config/fish/completions/motion.fish
+  PowerShell  motion completions powershell >> $PROFILE
+
+EXAMPLES:
+  motion completions zsh > ~/.local/share/zsh/site-functions/_motion
+  source <(motion completions bash)";
+
 const SCHEMA_HELP: &str = "\
 EXAMPLE:
   motion schema > scene.schema.json
@@ -183,19 +206,29 @@ enum Cmd {
     #[command(after_long_help = "EXAMPLE:\n  motion list scenes/podman.yaml")]
     List {
         /// Scene file (.yaml, .yml, .toml or .ron).
+        #[arg(add = complete::scene_files())]
         file: PathBuf,
     },
     /// Validate a scene file without rendering.
     #[command(long_about = CHECK_LONG_ABOUT, after_long_help = "EXAMPLE:\n  motion check scenes/podman.yaml")]
     Check {
         /// Scene file (.yaml, .yml, .toml or .ron).
+        #[arg(add = complete::scene_files())]
         file: PathBuf,
     },
     /// Show the elements a scene can use, or the fields of one element.
     #[command(after_long_help = ELEMENTS_HELP)]
     Elements {
         /// Element name, e.g. `node` or `codebox` (omit to list all).
+        #[arg(add = complete::elements())]
         name: Option<String>,
+    },
+    /// Print the shell completion script for bash, zsh, fish or PowerShell.
+    #[command(long_about = COMPLETIONS_LONG_ABOUT, after_long_help = COMPLETIONS_HELP)]
+    Completions {
+        /// The shell.
+        #[arg(value_enum)]
+        shell: complete::Shell,
     },
     /// Print the JSON Schema for scene files (for editor autocomplete and checking).
     #[command(after_long_help = SCHEMA_HELP)]
@@ -205,11 +238,12 @@ enum Cmd {
 #[derive(Args)]
 struct RenderArgs {
     /// Scene file (.yaml, .yml, .toml or .ron).
+    #[arg(add = complete::scene_files())]
     file: PathBuf,
     /// Output directory (created if missing).
     out_dir: PathBuf,
     /// Scene name prefixes, comma-separated (e.g. `05_,15_`), or `all`.
-    #[arg(default_value = "all")]
+    #[arg(default_value = "all", add = complete::scenes())]
     scenes: String,
     #[command(flatten)]
     size: Size,
@@ -220,11 +254,12 @@ struct RenderArgs {
 #[derive(Args)]
 struct StillArgs {
     /// Scene file (.yaml, .yml, .toml or .ron).
+    #[arg(add = complete::scene_files())]
     file: PathBuf,
     /// Output directory (created if missing).
     out_dir: PathBuf,
     /// Scene name prefixes, comma-separated (e.g. `05_,15_`), or `all`.
-    #[arg(default_value = "all")]
+    #[arg(default_value = "all", add = complete::scenes())]
     scenes: String,
     #[command(flatten)]
     size: Size,
@@ -239,9 +274,10 @@ struct StillArgs {
 #[derive(Args)]
 struct WatchArgs {
     /// Scene file (.yaml, .yml, .toml or .ron).
+    #[arg(add = complete::scene_files())]
     file: PathBuf,
     /// Scene name prefixes, comma-separated (e.g. `05_,15_`), or `all`.
-    #[arg(default_value = "all")]
+    #[arg(default_value = "all", add = complete::scenes())]
     scenes: String,
     /// Time in seconds to capture [default: the end of each scene].
     #[arg(long, value_name = "SECONDS")]
@@ -254,6 +290,8 @@ struct WatchArgs {
 }
 
 fn main() {
+    // a Tab in a shell with motion's completions runs motion with MOTION_COMPLETE set
+    complete::handle_request();
     if let Err(e) = run() {
         eprintln!("error: {e:#}");
         std::process::exit(1);
@@ -268,6 +306,7 @@ fn run() -> Result<()> {
     fonts::init()?;
     match cli.cmd {
         Cmd::Elements { name } => elements::print(name.as_deref()),
+        Cmd::Completions { shell } => complete::print(shell),
         Cmd::Schema => {
             let schema = schemars::schema_for!(scenefile::model::SceneFile);
             println!("{}", serde_json::to_string_pretty(&schema)?);

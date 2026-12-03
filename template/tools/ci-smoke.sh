@@ -1,7 +1,7 @@
 #!/bin/sh
 # CI smoke test for a built motion binary:  tools/ci-smoke.sh <binary>
 # Renders the quick-start scene with each built-in encoder and a still, the intro (with sound) and a
-# framed recording read by the built-in decoder, and checks the outputs.
+# framed recording read by the built-in decoder, shell completions, and checks the outputs.
 set -eu
 bin="$1"
 cd "$(dirname "$0")/.."
@@ -41,3 +41,16 @@ echo "ok: frame -> $(wc -c < "$out/framed.mp4") bytes"
 "$bin" frame --mask "$out/mask.png" --1080
 [ -s "$out/mask.png" ] || { echo "no mask"; exit 1; }
 echo "ok: mask"
+
+# shell completion: every script, and real completion requests (the protocol the scripts use)
+for sh in bash zsh fish powershell; do
+  "$bin" completions "$sh" | grep -q MOTION_COMPLETE || { echo "no $sh completion script"; exit 1; }
+done
+complete_bash() { # complete_bash <index of the word> <words...>
+  i=$1; shift
+  MOTION_COMPLETE=bash _CLAP_COMPLETE_INDEX=$i _CLAP_COMPLETE_COMP_TYPE=9 _CLAP_COMPLETE_SPACE=false "$bin" -- motion "$@"
+}
+complete_bash 4 render examples/hello.yaml out "" | grep -qx hello || { echo "scene names not completed"; exit 1; }
+complete_bash 3 render --format "" | grep -qx mp4 || { echo "--format not completed"; exit 1; }
+complete_bash 3 intro --sound l | grep -qx lofi || { echo "--sound not completed"; exit 1; }
+echo "ok: completions"

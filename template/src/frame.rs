@@ -57,7 +57,7 @@ pub enum Decoder {
 #[derive(clap::Args, Debug)]
 pub struct FrameArgs {
     /// The screen recording.
-    #[arg(required_unless_present = "mask")]
+    #[arg(required_unless_present = "mask", add = crate::complete::any_file())]
     pub input: Option<PathBuf>,
     /// Output file.
     #[arg(required_unless_present = "mask")]

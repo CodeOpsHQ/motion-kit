@@ -21,6 +21,8 @@ claxon = "0.4"
 fast_image_resize = "6"
 miniz_oxide = "0.8"
 clap = { version = "4", features = ["derive"] }
+# shell completion (dynamic: motion answers each Tab itself); the API is marked unstable, so pinned
+clap_complete = { version = "=4.6.12", features = ["unstable-dynamic"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"
