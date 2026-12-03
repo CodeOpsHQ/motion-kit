@@ -8,16 +8,19 @@
 #
 # Options (or environment variables): -Version / MOTION_VERSION (default: latest release),
 # -Dir / MOTION_INSTALL_DIR (default: %LOCALAPPDATA%\Programs\motion), -Uninstall,
-# -NoPath (don't change PATH). MOTION_BASE_URL replaces the download location (URL or folder; tests).
+# -NoPath (don't change PATH), -NoCompletions / MOTION_NO_COMPLETIONS=1 (no tab completion).
+# MOTION_BASE_URL replaces the download location (URL or folder; tests).
 #
 # Installs for the current user only (no administrator rights needed) and adds the folder to the
-# user PATH. The download is verified against the release's SHA256SUMS first.
+# user PATH. The download is verified against the release's SHA256SUMS first. Tab completion: a
+# motion-completions.ps1 next to motion.exe, loaded by one marked line in your PowerShell profile.
 
 param(
     [string]$Version = $env:MOTION_VERSION,
     [string]$Dir = $env:MOTION_INSTALL_DIR,
     [switch]$Uninstall,
-    [switch]$NoPath
+    [switch]$NoPath,
+    [switch]$NoCompletions
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,6 +63,42 @@ function Get-File([string]$src, [string]$dest) {
         $p = $src -replace '^file://', ''
         if (-not (Test-Path $p)) { Fail "not found: $src" }
         Copy-Item $p $dest
+    }
+}
+
+$CompletionMark = '# motion completions'
+function Get-ProfilePath { $PROFILE.CurrentUserAllHosts }
+
+function Install-Completions([string]$exe) {
+    if ($NoCompletions -or ($env:MOTION_NO_COMPLETIONS -and $env:MOTION_NO_COMPLETIONS -ne '0')) { return }
+    try {
+        $script = Join-Path $Dir 'motion-completions.ps1'
+        # releases before v0.2.1 have no `completions` command: then there is nothing to install
+        $text = & $exe completions powershell 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $text) { return }
+        Set-Content -Path $script -Value $text -Encoding UTF8
+        $profilePath = Get-ProfilePath
+        $line = ". `"$script`"  $CompletionMark"
+        $existing = if (Test-Path $profilePath) { @(Get-Content $profilePath) } else { @() }
+        if (-not ($existing | Where-Object { $_ -like "*$CompletionMark" })) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $profilePath) | Out-Null
+            Add-Content -Path $profilePath -Value $line
+        }
+        Write-Host "tab completion: added to $profilePath (open a new terminal to use it)"
+    } catch {
+        Write-Host "warning: could not set up tab completion ($($_.Exception.Message))" -ForegroundColor Yellow
+    }
+}
+
+function Uninstall-Completions {
+    $profilePath = Get-ProfilePath
+    if (Test-Path $profilePath) {
+        $lines = @(Get-Content $profilePath)
+        $kept = @($lines | Where-Object { $_ -notlike "*$CompletionMark" })
+        if ($kept.Count -ne $lines.Count) {
+            Set-Content -Path $profilePath -Value $kept
+            Write-Host "removed tab completion from $profilePath"
+        }
     }
 }
 
@@ -109,6 +148,7 @@ function Install-Motion {
     Write-Host "installed: $installed"
     & $installed --version
     if ($LASTEXITCODE -ne 0) { Fail 'the installed motion.exe does not run on this system' }
+    Install-Completions $installed
 
     if (-not $NoPath) {
         $userPath = Get-UserPath
@@ -128,6 +168,7 @@ function Uninstall-Motion {
     if (-not ("$v" -like 'motion *')) { Fail "$exe does not look like CodeOps motion; not removing it" }
     Remove-Item -Recurse -Force $Dir
     Write-Host "removed $Dir"
+    Uninstall-Completions
     $userPath = Get-UserPath
     if ($userPath) {
         $entries = @($userPath -split ';' | Where-Object { $_ -and $_ -ne $Dir })

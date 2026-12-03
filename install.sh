@@ -8,11 +8,16 @@
 #   --version <tag>      install this release, e.g. v0.1.0 (default: the latest release)
 #   --dir <path>         install directory (default: /usr/local/bin as root, else ~/.local/bin)
 #   --libc <gnu|musl>    Linux build to use (default: gnu, or musl where glibc is missing/too old)
-#   --uninstall          remove motion
+#   --no-completions     don't install shell completions (bash, zsh, fish)
+#   --uninstall          remove motion (and its shell completions)
 #   -h, --help           show this help
 #
 # The same settings can be given as environment variables: MOTION_VERSION, MOTION_INSTALL_DIR,
-# MOTION_LIBC. MOTION_BASE_URL replaces the download location (a URL or a local folder; for tests).
+# MOTION_LIBC, MOTION_NO_COMPLETIONS=1. MOTION_BASE_URL replaces the download location (a URL or a
+# local folder; for tests).
+#
+# Shell completions go where each shell finds them by itself: for bash, zsh and fish that are
+# installed, in ~/.local/share and ~/.config (or /usr/local/share when run as root).
 #
 # The download is verified against the release's SHA256SUMS before anything is installed.
 
@@ -37,10 +42,12 @@ Options:
   --version <tag>      install this release, e.g. v0.1.0 (default: the latest release)
   --dir <path>         install directory (default: /usr/local/bin as root, else ~/.local/bin)
   --libc <gnu|musl>    Linux build to use (default: gnu, or musl where glibc is missing/too old)
-  --uninstall          remove motion
+  --no-completions     don't install shell completions (bash, zsh, fish)
+  --uninstall          remove motion (and its shell completions)
   -h, --help           show this help
 
-Environment: MOTION_VERSION, MOTION_INSTALL_DIR, MOTION_LIBC, MOTION_BASE_URL (download location).
+Environment: MOTION_VERSION, MOTION_INSTALL_DIR, MOTION_LIBC, MOTION_NO_COMPLETIONS=1,
+MOTION_BASE_URL (download location).
 EOF
 }
 
@@ -162,6 +169,84 @@ on_path() {
   esac
 }
 
+# --- shell completions ---------------------------------------------------------------------
+
+# Where <shell> looks for motion's completion file (system-wide as root, else per user).
+completion_path() {
+  if [ "$(id -u)" = 0 ]; then
+    case "$1" in
+      bash) printf '%s' /usr/local/share/bash-completion/completions/motion ;;
+      zsh) printf '%s' /usr/local/share/zsh/site-functions/_motion ;;
+      fish) printf '%s' /usr/local/share/fish/vendor_completions.d/motion.fish ;;
+    esac
+  else
+    data=${XDG_DATA_HOME:-$HOME/.local/share}
+    case "$1" in
+      bash) printf '%s' "$data/bash-completion/completions/motion" ;;
+      zsh) printf '%s' "$data/zsh/site-functions/_motion" ;;
+      fish) printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/motion.fish" ;;
+    esac
+  fi
+}
+
+# install_completions <motion binary>: for each installed shell, write `motion completions <shell>`
+install_completions() {
+  done_shells=""
+  for sh in bash zsh fish; do
+    have "$sh" || continue
+    path=$(completion_path "$sh")
+    mkdir -p "$(dirname "$path")" 2>/dev/null || { warn "could not create $(dirname "$path"); no $sh completions"; continue; }
+    # releases before v0.2.1 have no `completions` command: then there is nothing to install
+    if "$1" completions "$sh" >"$path.new" 2>/dev/null && [ -s "$path.new" ]; then
+      mv -f "$path.new" "$path"
+      done_shells="$done_shells $sh"
+    else
+      rm -f "$path.new"
+    fi
+  done
+  [ -n "$done_shells" ] || return 0
+  say "shell completions:$done_shells (open a new terminal to use them)"
+  if [ "$(id -u)" != 0 ]; then
+    zdir=$(dirname "$(completion_path zsh)")
+    case "$done_shells" in
+      *zsh*)
+        if [ "${SHELL##*/}" = zsh ] && ! grep -qs "zsh/site-functions" "${ZDOTDIR:-$HOME}/.zshrc"; then
+          note "for zsh, add this to ~/.zshrc before compinit (or before your plugin manager loads):"
+          note "  fpath=($zdir \$fpath)"
+        fi
+        ;;
+    esac
+    case "$done_shells" in
+      *bash*)
+        if [ "${SHELL##*/}" = bash ] && ! has_bash_completion; then
+          note "bash loads completions with the bash-completion package; without it, add to ~/.bashrc:"
+          # shellcheck disable=SC2016 # printed for the user to paste, not expanded here
+          note '  eval "$(motion completions bash)"'
+        fi
+        ;;
+    esac
+  fi
+}
+
+# Is the bash-completion package (which loads per-command files on demand) installed?
+has_bash_completion() {
+  for f in /usr/share/bash-completion/bash_completion /etc/profile.d/bash_completion.sh \
+    /opt/homebrew/etc/profile.d/bash_completion.sh /usr/local/etc/profile.d/bash_completion.sh; do
+    [ -f "$f" ] && return 0
+  done
+  return 1
+}
+
+# Remove the completion files motion's installer wrote (only files that are motion's).
+uninstall_completions() {
+  for sh in bash zsh fish; do
+    path=$(completion_path "$sh")
+    if [ -f "$path" ] && grep -q MOTION_COMPLETE "$path" 2>/dev/null; then
+      rm -f "$path" && say "removed $path"
+    fi
+  done
+}
+
 # --- install / uninstall -------------------------------------------------------------------
 
 install_motion() {
@@ -201,6 +286,7 @@ install_motion() {
 
   say "installed: $dir/motion"
   "$dir/motion" --version || die "the installed binary does not run on this system"
+  [ "$COMPLETIONS" = 1 ] && install_completions "$dir/motion"
   if ! on_path "$dir"; then
     say ""
     say "$dir is not on your PATH. Add it, e.g. in ~/.bashrc or ~/.zshrc:"
@@ -229,6 +315,7 @@ uninstall_motion() {
   esac
   rm -f "$path" || die "could not remove $path (try sudo)"
   say "removed $path"
+  uninstall_completions
 }
 
 main() {
@@ -236,6 +323,8 @@ main() {
   DIR=${MOTION_INSTALL_DIR:-}
   LIBC=${MOTION_LIBC:-}
   BASE_URL=${MOTION_BASE_URL:-}
+  COMPLETIONS=1
+  case "${MOTION_NO_COMPLETIONS:-}" in "" | 0) ;; *) COMPLETIONS=0 ;; esac
   action=install
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -245,6 +334,7 @@ main() {
       --dir=*) DIR=${1#*=}; shift ;;
       --libc) [ $# -ge 2 ] || die "--libc needs a value"; LIBC=$2; shift 2 ;;
       --libc=*) LIBC=${1#*=}; shift ;;
+      --no-completions) COMPLETIONS=0; shift ;;
       --uninstall) action=uninstall; shift ;;
       -h | --help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;

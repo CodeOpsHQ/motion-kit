@@ -209,7 +209,15 @@ jobs:
           & (Join-Path $dir 'motion.exe') --version
           if ($LASTEXITCODE -ne 0) { throw 'installed motion.exe failed' }
           if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $dir) { throw 'not added to the user PATH' }
+          # tab completion: profile line added, and a Tab on "motion ren" gives "render"
+          $profilePath = $PROFILE.CurrentUserAllHosts
+          if (-not (Select-String -Path $profilePath -Pattern '# motion completions' -Quiet)) { throw 'completion line not in the profile' }
+          . (Join-Path $dir 'motion-completions.ps1')
+          $c = (TabExpansion2 -inputScript 'motion ren' -cursorColumn 10).CompletionMatches.CompletionText
+          if ($c -notcontains 'render') { throw "completion gave: $c" }
+          'ok: PowerShell completion'
           & ../install.ps1 -Uninstall -Dir $dir
+          if (Select-String -Path $profilePath -Pattern '# motion completions' -Quiet) { throw 'completion line left in the profile' }
           if (Test-Path $dir) { throw 'uninstall left files behind' }
           if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw 'PATH entry not removed' }
           Remove-Item (Join-Path $dist SHA256SUMS)
