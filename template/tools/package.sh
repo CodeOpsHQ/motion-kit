@@ -7,6 +7,8 @@
 set -eu
 [ $# -eq 4 ] || { sed -n '2,6p' "$0"; exit 2; }
 target="$1"; bin="$2"; version="$3"; outdir="$4"
+# a bare file name means the current directory (it is also run below, not looked up on PATH)
+case "$bin" in */*) ;; *) bin="./$bin" ;; esac
 here="$(cd "$(dirname "$0")/.." && pwd)"      # template/
 root="$(cd "$here/.." && pwd)"                 # repository root
 name="motion-$version-$target"
