@@ -82,7 +82,8 @@ irm https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.ps1 | ie
 
 The scripts detect your system, download the right build from the
 [latest release](https://github.com/CodeOpsHQ/motion-kit/releases), verify its SHA256 checksum and
-install it for your user. No administrator rights are needed. Then:
+install it for your user, with tab completion for bash, zsh, fish and PowerShell. No administrator
+rights are needed. Then:
 
 ```bash
 motion --version        # motion 0.2.0 (built-in encoders: x264, openh264)
@@ -167,6 +168,7 @@ motion watch hello.yaml --at 6         # re-renders preview/hello.png on every s
 | `motion check <file>` | Validate without rendering |
 | `motion elements [name]` | Element reference in the terminal |
 | `motion schema` | JSON Schema for editor autocomplete |
+| `motion completions <shell>` | Tab completion for bash, zsh, fish or PowerShell ([setup](docs/building.md#shell-completions)) |
 
 `motion --help` and `motion help <command>` print the full manual with examples; it is also in
 [docs/cli.md](docs/cli.md). Scenes are selected by name prefix: `motion render podman.yaml out 05_,15_`.

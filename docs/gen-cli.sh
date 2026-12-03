@@ -9,9 +9,9 @@ cd "$(dirname "$0")"
   echo '`motion` is one program with several commands. This page is the output of `motion --help` and'
   echo '`motion help <command>` (regenerate it with `docs/gen-cli.sh`).'; echo
   echo '- [motion](#motion)'
-  for c in render still watch intro frame list check elements schema; do echo "- [motion $c](#motion-$c)"; done; echo
+  for c in render still watch intro frame list check elements schema completions; do echo "- [motion $c](#motion-$c)"; done; echo
   echo '## motion'; echo; echo '```text'; "$M" --help; echo '```'
-  for c in render still watch intro frame list check elements schema; do
+  for c in render still watch intro frame list check elements schema completions; do
     echo; echo "## motion $c"; echo; echo '```text'; "$M" help "$c"; echo '```'
   done
   echo; echo '## motion elements (output)'; echo; echo '```text'; "$M" elements; echo '```'

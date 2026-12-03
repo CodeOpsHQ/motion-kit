@@ -13,6 +13,7 @@
 - [motion check](#motion-check)
 - [motion elements](#motion-elements)
 - [motion schema](#motion-schema)
+- [motion completions](#motion-completions)
 
 ## motion
 
@@ -30,16 +31,17 @@ encoders are built in: installing motion alone is enough. ffmpeg is used when it
 Usage: motion [OPTIONS] <COMMAND>
 
 Commands:
-  render    Render scenes to video (MP4, MOV, WebM) or PNG frame sequences
-  still     Render one PNG per scene (its end state, or the moment given by --at)
-  watch     Re-render PNG previews every time the scene file is saved (Ctrl+C to stop)
-  intro     Make the channel intro: search bar, logo and tagline, any length, with one of six sounds
-  frame     Put a screen recording into the branded frame (animated background, rounded corners, shadow)
-  list      List the scenes in a file with their lengths and the total
-  check     Validate a scene file without rendering
-  elements  Show the elements a scene can use, or the fields of one element
-  schema    Print the JSON Schema for scene files (for editor autocomplete and checking)
-  help      Print this message or the help of the given subcommand(s)
+  render       Render scenes to video (MP4, MOV, WebM) or PNG frame sequences
+  still        Render one PNG per scene (its end state, or the moment given by --at)
+  watch        Re-render PNG previews every time the scene file is saved (Ctrl+C to stop)
+  intro        Make the channel intro: search bar, logo and tagline, any length, with one of six sounds
+  frame        Put a screen recording into the branded frame (animated background, rounded corners, shadow)
+  list         List the scenes in a file with their lengths and the total
+  check        Validate a scene file without rendering
+  elements     Show the elements a scene can use, or the fields of one element
+  completions  Print the shell completion script for bash, zsh, fish or PowerShell
+  schema       Print the JSON Schema for scene files (for editor autocomplete and checking)
+  help         Print this message or the help of the given subcommand(s)
 
 Options:
   -j, --jobs <N>
@@ -329,11 +331,11 @@ Options:
       --4k
           3840x2160 (same as `--scale 2`)
 
-  -j, --jobs <N>
-          Worker threads for rendering (default: all CPU cores)
-
       --1080
           1920x1080 (same as `--scale 1`)
+
+  -j, --jobs <N>
+          Worker threads for rendering (default: all CPU cores)
 
       --format <FORMAT>
           Output format [default: mp4, or mov with --transparent]
@@ -478,11 +480,11 @@ Options:
       --fps <N>
           Frames per second [default: the scene file's fps; 30 for intro and frame]
 
-  -j, --jobs <N>
-          Worker threads for rendering (default: all CPU cores)
-
       --crf <N>
           H.264 quality, lower = better: x264/ffmpeg CRF (OpenH264: quantizer CRF+2) [default: 17 at 4K, 18 below]
+
+  -j, --jobs <N>
+          Worker threads for rendering (default: all CPU cores)
 
   -f, --force
           Overwrite outputs that already exist
@@ -595,6 +597,45 @@ EXAMPLE:
   motion schema > scene.schema.json
   then, first line of a YAML file:  # yaml-language-server: $schema=scene.schema.json
         first line of a TOML file:  #:schema scene.schema.json
+```
+
+## motion completions
+
+```text
+Print the shell completion script for bash, zsh, fish or PowerShell.
+
+The install scripts set completions up for you. The script is small: on every Tab it asks motion
+itself, so completions always match the installed version. Besides commands and options, Tab
+completes scene files, scene names from the file on the command line (render, still, watch),
+formats, encoders, sounds and element names.
+
+Usage: motion completions [OPTIONS] <SHELL>
+
+Arguments:
+  <SHELL>
+          The shell
+          
+          [possible values: bash, zsh, fish, powershell]
+
+Options:
+  -j, --jobs <N>
+          Worker threads for rendering (default: all CPU cores)
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+SETUP (if you did not use the install script):
+  bash        motion completions bash > ~/.local/share/bash-completion/completions/motion
+              (or add to ~/.bashrc:  source <(motion completions bash))
+  zsh         motion completions zsh > ~/.local/share/zsh/site-functions/_motion
+              and in ~/.zshrc, before compinit:  fpath=(~/.local/share/zsh/site-functions $fpath)
+              (or add to ~/.zshrc, after compinit:  source <(motion completions zsh))
+  fish        motion completions fish > ~/.config/fish/completions/motion.fish
+  PowerShell  motion completions powershell >> $PROFILE
+
+EXAMPLES:
+  motion completions zsh > ~/.local/share/zsh/site-functions/_motion
+  source <(motion completions bash)
 ```
 
 ## motion elements (output)

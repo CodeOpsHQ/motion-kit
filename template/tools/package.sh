@@ -3,7 +3,7 @@
 #   tools/package.sh <target> <binary> <version> <outdir>
 #   tools/package.sh x86_64-unknown-linux-gnu target/release/motion v0.1.0 dist
 # -> <outdir>/motion-<version>-<target>.tar.gz (.zip for Windows targets), containing a folder of
-#    the same name with the binary, a short README and all license texts.
+#    the same name with the binary, a short README, shell completions and all license texts.
 set -eu
 [ $# -eq 4 ] || { sed -n '2,6p' "$0"; exit 2; }
 target="$1"; bin="$2"; version="$3"; outdir="$4"
@@ -26,6 +26,12 @@ cp "$root/LICENSE" "$work/$name/LICENSE"
 cp "$here/vendor/COPYING" "$work/$name/LICENSE-x264-GPL-2.0.txt"
 cp "$here/licenses/openh264-BSD-2.txt" "$work/$name/LICENSE-openh264-BSD-2.txt"
 cp "$here"/fonts/OFL-*.txt "$work/$name/"
+# shell completion scripts, from the binary itself (every release job runs its own binary)
+mkdir "$work/$name/completions"
+"$bin" completions bash > "$work/$name/completions/motion.bash"
+"$bin" completions zsh > "$work/$name/completions/_motion"
+"$bin" completions fish > "$work/$name/completions/motion.fish"
+"$bin" completions powershell > "$work/$name/completions/motion.ps1"
 cat > "$work/$name/README.md" <<EOF
 # motion $version ($target)
 
@@ -39,8 +45,11 @@ two H.264 encoders (x264, OpenH264) and an H.264 decoder are built in; ffmpeg is
     $exe intro 12.5 --sound lofi        the channel intro with sound
     $exe frame rec.mp4 framed.mp4       a screen recording in the branded frame
 
-Put \`$exe\` somewhere on your PATH, or use the install scripts:
+Put \`$exe\` somewhere on your PATH, or use the install scripts (they also set up tab completion):
 https://github.com/CodeOpsHQ/motion-kit#install
+
+Shell completion scripts are in completions/ (bash, zsh, fish, PowerShell); see
+\`$exe help completions\` for where each one goes.
 
 Documentation, scene guide and examples: https://github.com/CodeOpsHQ/motion-kit
 

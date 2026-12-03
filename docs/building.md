@@ -26,7 +26,8 @@ curl -fsSL https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.s
 | `--version v0.1.0` | `MOTION_VERSION` | the latest release |
 | `--dir <path>` | `MOTION_INSTALL_DIR` | `~/.local/bin`, or `/usr/local/bin` when run as root |
 | `--libc gnu\|musl` | `MOTION_LIBC` | `gnu`; the static `musl` build where glibc is missing or older than 2.35 |
-| `--uninstall` | | removes `motion` from the install directory |
+| `--no-completions` | `MOTION_NO_COMPLETIONS=1` | install shell completions ([below](#shell-completions)) |
+| `--uninstall` | | removes `motion` from the install directory, and its shell completions |
 
 If the install directory is not on your `PATH`, the script prints the line to add to your shell
 profile. On macOS it also clears the download quarantine flag.
@@ -41,7 +42,40 @@ irm https://raw.githubusercontent.com/CodeOpsHQ/motion-kit/main/install.ps1 | ie
 
 It installs to `%LOCALAPPDATA%\Programs\motion` (change it with `-Dir` or `MOTION_INSTALL_DIR`) and
 adds that folder to your user `PATH` (`-NoPath` skips this). It picks the x86_64 or ARM64 build
-automatically. Open a new terminal afterwards so the new `PATH` takes effect.
+automatically. Open a new terminal afterwards so the new `PATH` takes effect. It also sets up tab
+completion (`-NoCompletions` skips this).
+
+## Shell completions
+
+Tab completes commands, options, scene files, formats, encoders, sounds, element names, and even
+the scene names in the file you typed (`motion render podman.yaml out 05<Tab>` →
+`05_ch1_who-runs-containers`; comma lists like `05_,15<Tab>` work too). The completion scripts are
+tiny: on every Tab they ask motion itself, so they always match the installed version.
+
+The install scripts set them up for every shell they find:
+
+| Shell | Per user | As root |
+|---|---|---|
+| bash | `~/.local/share/bash-completion/completions/motion` | `/usr/local/share/bash-completion/completions/motion` |
+| zsh | `~/.local/share/zsh/site-functions/_motion` | `/usr/local/share/zsh/site-functions/_motion` |
+| fish | `~/.config/fish/completions/motion.fish` | `/usr/local/share/fish/vendor_completions.d/motion.fish` |
+| PowerShell | `motion-completions.ps1` next to `motion.exe`, loaded by one line in your profile | |
+
+- **bash** loads them through the bash-completion package (installed by default on most Linux
+  desktops). Without it, add `eval "$(motion completions bash)"` to `~/.bashrc`.
+- **zsh** looks in the folders of `$fpath`. The system folder is usually in it; for the per-user
+  one, add this to `~/.zshrc` before `compinit` (the installer reminds you):
+
+  ```zsh
+  fpath=(~/.local/share/zsh/site-functions $fpath)
+  ```
+
+  Or skip the file and add `source <(motion completions zsh)` after `compinit`.
+- **fish** finds them by itself.
+
+To set them up by hand (for example after `cargo install`), `motion completions <shell>` prints
+the script; `motion help completions` lists where each one goes. The release archives contain all
+four in `completions/`.
 
 ## Download a release
 
