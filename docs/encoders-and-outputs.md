@@ -40,6 +40,10 @@ motion still  video.yaml stills 05_ --transparent              # one transparent
 Transparent frames are un-premultiplied before encoding, so soft edges and glows blend correctly.
 `background: { base: none }` in the scene file has the same effect.
 
+ProRes files are written with a fixed top quality (`prores_ks -q:v 1`). Since v0.4.0 that makes them 3 to
+4 times faster, with the same pictures. On a 4-core laptop a 4K frame takes about 0.07 s as MOV (the same
+as an MP4), 0.16 s as WebM and 0.03 s as PNG.
+
 ## Resolution and frame rate
 
 - The canvas size and fps come from the scene file (`size: 1920x1080`, `fps: 30` by default).
@@ -125,7 +129,8 @@ they can be streamed and scrubbed immediately.
 ## Licensing and patents
 
 - A `motion` binary built with `builtin-x264` (the default, including the release downloads) is
-  GPL-2.0-or-later as a whole. See [LICENSE](../LICENSE) and
+  GPL-3.0-or-later as a whole (x264 is GPL-2.0-or-later; version 3 because of the Apache-2.0 parts).
+  See [LICENSE](../LICENSE), [GPL-3.0](../template/licenses/GPL-3.0.txt) and
   [template/vendor/COPYING](../template/vendor/COPYING).
 - OpenH264 is BSD-2-Clause ([template/licenses/openh264-BSD-2.txt](../template/licenses/openh264-BSD-2.txt)).
 - The videos you render are yours. No encoder license applies to your output.

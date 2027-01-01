@@ -194,7 +194,9 @@ fn spawn_ffmpeg(format: Format, (w, h): (u32, u32), fps: u32, crf: &str, audio: 
     }
     match format {
         Format::Mp4 => cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", crf, "-pix_fmt", "yuv420p", "-movflags", "+faststart"]),
-        Format::Mov => cmd.args(["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-alpha_bits", "16", "-vendor", "apl0"]),
+        // The best quality, fixed. Without `-q:v`, prores_ks tries many qualities for every slice to hit a
+        // bit rate: our pictures end at the same one, but each frame takes 3 times as long.
+        Format::Mov => cmd.args(["-c:v", "prores_ks", "-profile:v", "4444", "-q:v", "1", "-pix_fmt", "yuva444p10le", "-alpha_bits", "16", "-vendor", "apl0"]),
         Format::Webm => cmd.args(["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-crf", "18", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-auto-alt-ref", "0"]),
         Format::Png => unreachable!(),
     };
