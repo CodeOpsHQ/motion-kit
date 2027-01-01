@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Scene file -> renderable scenes, by calling the same helpers the Rust scenes used.
-use super::Palette;
+use super::{Palette, fit};
 use super::expr::Env;
 use super::model::*;
 use crate::helpers::{self as h, Icon as HIcon, O, o};
@@ -17,6 +17,8 @@ pub struct Loaded {
     pub fps: u32,
     pub scenes: Vec<Scene>,
     pub bg: BgOpts,
+    /// Texts that are too long for their place (`motion check` prints them).
+    pub warnings: Vec<String>,
 }
 
 pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
@@ -35,6 +37,7 @@ pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
     crate::fonts::configure(&fonts).map_err(|e| format!("{e:#}"))?;
     let bg = background(file.background.as_ref(), &palette, &file.vars, width, height)?;
     let mut scenes = vec![];
+    let mut warnings = vec![];
     let mut seen = std::collections::HashSet::new();
     for sd in &file.scenes {
         if !seen.insert(sd.name.as_str()) {
@@ -52,7 +55,10 @@ pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
             els += e;
             dur_default = Some(d);
         }
+        let chapter = els.0.len();
+        let mut starts = vec![];
         for (i, el) in sd.elements.iter().enumerate() {
+            starts.push(els.0.len());
             els += cx.element(el).map_err(|e| format!("scene {:?}, element {} ({}): {e}", sd.name, i + 1, el.kind()))?;
         }
         let dur = match &sd.dur {
@@ -62,12 +68,15 @@ pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
         if dur <= 0.0 {
             return Err(format!("scene {:?}: dur must be positive", sd.name));
         }
+        let ends = starts.iter().skip(1).copied().chain([els.0.len()]);
+        let placed: Vec<fit::Placed> = sd.elements.iter().zip(starts.iter().copied().zip(ends)).map(|(el, (a, b))| fit::Placed { el, els: &els.0[a..b] }).collect();
+        warnings.extend(fit::check(&sd.name, &els.0[..chapter], &placed, (width as f32, height as f32)));
         scenes.push(Scene { name: sd.name.clone(), dur, els });
     }
     if scenes.is_empty() {
         return Err("the file has no scenes".into());
     }
-    Ok(Loaded { width, height, fps, scenes, bg })
+    Ok(Loaded { width, height, fps, scenes, bg, warnings })
 }
 
 fn parse_size(s: &str) -> Result<(u32, u32), String> {
@@ -257,6 +266,20 @@ impl Cx<'_> {
                 }
                 let opt = self.anim(opt, &cb.tin, cb.anim, &cb.dur, &cb.out)?;
                 h::codebox(self.n("x", &cb.x)?, self.n("y", &cb.y)?, self.n("w", &cb.w)?, self.n("h", &cb.h)?, &cb.text, opt)
+            }
+            Element::Keys(ks) => {
+                if ks.keys.is_empty() || ks.keys.iter().any(|k| k.trim().is_empty()) {
+                    return Err("field keys: give at least one key, and a name for every key, e.g. [\"Ctrl\", \"B\"]".into());
+                }
+                let mut opt = self.anim(o(), &ks.tin, None, &None, &ks.out)?;
+                if let Some(v) = self.on("x", &ks.x)? {
+                    opt = opt.x(v);
+                }
+                if let Some(v) = self.on("size", &ks.size)? {
+                    opt = opt.size(v);
+                }
+                let color = self.oc("color", &ks.color)?.unwrap_or(crate::theme::theme().g);
+                h::keys(self.n("y", &ks.y)?, &ks.keys, ks.text.as_deref().unwrap_or(""), color, opt)
             }
             Element::Icon(ic) => {
                 let opt = self.anim(o(), &ic.tin, ic.anim, &ic.dur, &ic.out)?;

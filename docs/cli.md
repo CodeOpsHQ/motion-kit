@@ -539,6 +539,11 @@ Parse and validate a scene file without rendering anything.
 Mistakes are reported with the file, line and column, and a suggestion where one fits:
   unknown field `colr`, expected one of ... (did you mean `color`?)
 
+Text that is too long is a warning (the file still renders): it runs out of the picture, out of its
+box or its width `w`, or it touches the border.
+  scene "05_ports", element 3 (codebox "$ podman run -d --name web -p…"): the text runs 84 px out of
+  its box on the right
+
 Usage: motion check [OPTIONS] <FILE>
 
 Arguments:
@@ -650,6 +655,7 @@ Elements (write them as `- name: { fields }` in a scene's `elements:` list):
   card      Empty rounded panel with a shadow (put text on top with separate elements)
   chip      Pill badge
   codebox   One-line terminal / code box (JetBrains Mono 700)
+  keys      Keyboard keys in a panel, with an optional text after them: `[Ctrl] [B]  my prefix`
   icon      Check / cross / warning icon, `size` px square (top-left at x, y)
   number    Numbered circle
   arrow     Arrow that draws itself, then its head fades in

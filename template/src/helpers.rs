@@ -5,7 +5,7 @@
 use crate::fonts::Family;
 use crate::paint::*;
 use crate::scene::*;
-use crate::text::{Flow, Layout, TStyle, glyph_paths, layout, parse};
+use crate::text::{Flow, Item, Layout, TStyle, glyph_paths, layout, parse};
 use crate::theme::{canvas, theme};
 use std::fmt::Display;
 use tiny_skia::{PathBuilder, Transform};
@@ -219,6 +219,9 @@ impl O {
 
 // ------------------------------------------------------------------ text plumbing
 
+/// One line, as wide as the text needs.
+const FREE: Flow = Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false };
+
 fn lay(markup: &str, st: TStyle, flow: Flow) -> Layout {
     layout(&parse(markup, &st), &st, &flow)
 }
@@ -340,9 +343,8 @@ pub fn chip(x: impl N, y: impl N, h: impl N, s: &str, color: Rgba, o: O) -> Els 
     El::new(vec![boxp(r, 999.0, Some(bg), border, false, vec![]), plain(&l, tx, ty)], r).anim(o.a()).into()
 }
 
-/// Terminal / code line box. Defaults: 48 px JetBrains Mono, left aligned (`o.center()` to center).
 /// Split markup into the children of a flex container: each top-level `<span>` and each text run
-/// becomes its own flex item (runs of plain collapsible whitespace are dropped, like in CSS).
+/// becomes its own flex item.
 fn flex_items(markup: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut i = 0;
@@ -370,45 +372,120 @@ fn flex_items(markup: &str) -> Vec<&str> {
         } else {
             rest.find("<span").unwrap_or(rest.len())
         };
-        let item = &rest[..end.max(1)];
-        if !item.chars().all(|c| c.is_ascii_whitespace()) {
-            out.push(item);
-        }
+        out.push(&rest[..end.max(1)]);
         i += end.max(1);
     }
     out
 }
 
-/// One-line code box (`display:flex; align-items:center; padding:0 36px`): every top-level span
-/// is a separate flex item, vertically centered on its own.
+/// The width of one space in this style.
+fn space_w(st: TStyle) -> f32 {
+    layout(&[Item::Text("\u{a0}".into(), st)], &st, &FREE).w
+}
+
+/// Terminal / code line box. Defaults: 48 px JetBrains Mono, left aligned (`o.center()` to center).
+///
+/// A row (`display:flex; align-items:center; padding:0 36px`): every top-level span is laid out on
+/// its own and centered vertically on its own, so small and big text can share a line. CSS drops
+/// the spaces between the parts of such a row; here they are kept, one for each run of spaces as in
+/// normal text, so `<span>$</span> podman ps` looks the way it is written.
 pub fn codebox(x: impl N, y: impl N, w: impl N, h: impl N, inner: &str, o: O) -> Els {
     let (x, y, w, h) = (x.f(), y.f(), w.f(), h.f());
     let st = TStyle::new(Family::Mono, 700, o.size.unwrap_or(48.0), theme().w);
-    let flow = || Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false };
-    let items: Vec<Layout> = flex_items(inner)
-        .into_iter()
-        .map(|m| {
-            let parsed = parse(m, &st);
-            // a blockified span uses its own font for the line strut
-            let own = if m.starts_with("<span") {
-                parsed.iter().find_map(|it| if let crate::text::Item::Text(_, s) = it { Some(*s) } else { None }).unwrap_or(st)
-            } else {
-                st
-            };
-            layout(&parsed, &own, &flow())
-        })
-        .collect();
-    let total: f32 = items.iter().map(|l| l.w).sum();
+    let blank = |c: char| matches!(c, ' ' | '\n' | '\t' | '\r');
+    let mut parts: Vec<(f32, Layout)> = vec![]; // the space before a part, the part
+    let mut gap: Option<TStyle> = None; // the style of the space waiting to be placed
+    for m in flex_items(inner) {
+        let parsed = parse(m, &st);
+        let texts: Vec<(&str, TStyle)> = parsed.iter().filter_map(|it| if let Item::Text(s, st) = it { Some((s.as_str(), *st)) } else { None }).collect();
+        let (Some(first), Some(last)) = (texts.first(), texts.last()) else { continue };
+        if first.0.starts_with(blank) {
+            gap = gap.or(Some(first.1));
+        }
+        if texts.iter().all(|t| t.0.chars().all(blank)) {
+            continue;
+        }
+        // a blockified span uses its own font for the line strut
+        let own = if m.starts_with("<span") { first.1 } else { st };
+        let before = gap.filter(|_| !parts.is_empty()).map_or(0.0, space_w);
+        parts.push((before, layout(&parsed, &own, &FREE)));
+        gap = last.0.ends_with(blank).then_some(last.1);
+    }
+    let total: f32 = parts.iter().map(|(before, l)| before + l.w).sum();
     let cw = w - 6.0 - 72.0;
     let mut tx = if o.center { x + 39.0 + (cw - total) / 2.0 } else { x + 39.0 };
     let r = R::new(x, y, w, h);
     let border = (3.0, o.color.unwrap_or(theme().line));
     let mut prims = vec![boxp(r, 18.0, Some(rgba(6, 10, 20, 0.95)), Some(border), false, vec![])];
-    for l in &items {
+    for (before, l) in &parts {
+        tx += before;
         prims.push(plain(l, tx, y + 3.0 + (h - 6.0 - l.h) / 2.0));
         tx += l.w;
     }
     El::new(prims, r).anim(o.a()).into()
+}
+
+/// Signs that are small next to a letter: on a key of their own they are drawn bigger.
+const SMALL_SIGNS: &str = "`'\",.;:*^~";
+
+/// Keyboard keys in a panel, with a text after them: `[Ctrl] [B]  my prefix`. All widths come from
+/// the text. `o.x` is the left edge (default: centered in the picture), `o.size` the font size
+/// (default 44; everything grows with it). With `o.tin` the panel pops in, then key after key, then
+/// the text fades in. Key names are plain text, so `<C-b>` needs no escaping; the text is markup.
+///
+/// Everything is solid: editors that mix half-transparent colors in linear light let a bright
+/// recording shine through a "94 %" panel.
+pub fn keys(y: impl N, names: &[String], text: &str, color: Rgba, o: O) -> Els {
+    let y = y.f();
+    let size = o.size.unwrap_or(44.0);
+    let k = size / 44.0;
+    let (key_h, panel_h) = ((88.0 * k).round(), (128.0 * k).round());
+    let (pad, gap, line) = ((26.0 * k).round(), (14.0 * k).round(), (3.0 * k).max(2.0));
+    let mid = y + panel_h / 2.0;
+    let caps: Vec<(f32, TStyle, Layout)> = names
+        .iter()
+        .map(|n| {
+            let small = n.chars().count() == 1 && n.contains(|c| SMALL_SIGNS.contains(c));
+            let st = TStyle::new(Family::Mono, 800, if small { size * 64.0 / 44.0 } else { size }, theme().w);
+            let l = layout(&[Item::Text(n.clone(), st)], &st, &FREE);
+            ((l.w + key_h / 2.0).round().max(key_h), st, l)
+        })
+        .collect();
+    let st = TStyle::new(Family::Inter, 700, size, color);
+    let tail = (!text.is_empty()).then(|| lay(text, st, FREE));
+    let keys_w: f32 = caps.iter().map(|c| c.0).sum::<f32>() + gap * (caps.len().max(1) - 1) as f32;
+    let total = pad + keys_w + tail.as_ref().map_or(pad, |l| (30.0 * k).round() * 2.0 + l.w.ceil());
+    let x = o.x.unwrap_or(((canvas().0 - total) / 2.0).round());
+    let step = |after: f32, kind, dur| o.tin.map(|t| Anim { tin: t + after, kind, dur, out: o.out });
+
+    let panel = R::new(x, y, total, panel_h);
+    let mut els: Els = El::new(vec![boxp(panel, 24.0 * k, Some(hex(0x080C18)), Some((line, color)), false, vec![])], panel).anim(step(0.0, AnimKind::Pop, 0.3)).into();
+    let mut cx = x + pad;
+    for (i, (w, st, l)) in caps.iter().enumerate() {
+        let r = R::new(cx, mid - key_h / 2.0, *w, key_h);
+        let mut ty = caps_top(st, mid);
+        if st.size > size {
+            // a comma sits low and a backtick high: move them half the way to the middle of the key
+            let ink = glyph_paths(l, 0.0, ty, 0).first().map_or(mid, |(p, _)| (p.bounds().top() + p.bounds().bottom()) / 2.0);
+            ty += (mid - ink) / 2.0;
+        }
+        let prims = vec![boxp(r, 14.0 * k, Some(hex(0x24283B)), Some((line, hex(0x565F89))), false, vec![]), plain(l, cx + (w - l.w) / 2.0, ty)];
+        els += El::new(prims, r).anim(step(0.05 + 0.12 * i as f32, AnimKind::Pop, 0.25)).into();
+        cx += w + gap;
+    }
+    if let Some(l) = tail {
+        let (tx, ty) = (cx - gap + (30.0 * k).round(), caps_top(&st, mid));
+        els += El::new(vec![plain(&l, tx, ty)], R::new(tx, ty, l.w, l.h)).anim(step(0.1 + 0.12 * caps.len() as f32, AnimKind::Fade, 0.3)).into();
+    }
+    els
+}
+
+/// Top of a one-line text box whose capital letters are centered on `mid`.
+fn caps_top(st: &TStyle, mid: f32) -> f32 {
+    let l = layout(&[Item::Text("H".into(), *st)], st, &FREE);
+    let base = l.glyphs.first().map_or(0.0, |g| g.y);
+    let cap = glyph_paths(&l, 0.0, 0.0, 0).first().map_or(0.0, |(p, _)| p.bounds().height());
+    mid + cap / 2.0 - base
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -596,5 +673,57 @@ mod tests {
         let width = |n| chapter_card(n, "Title", "Sub").1.0[1].bbox.w;
         assert_eq!(width(1), width(10), "10 is as wide as 01, not 010");
         assert!(width(100) > width(10));
+    }
+
+    /// Left edge, right edge and number of glyph groups of the text in a code box.
+    fn code(markup: &str) -> Vec<(i32, i32)> {
+        let Content::Prims(prims) = &codebox(0, 0, 1900, 100, markup, o()).0[0].content else { panic!() };
+        let fills = prims.iter().filter_map(|p| if let Prim::Glyphs { fills, .. } = p { Some(fills) } else { None }).flatten();
+        fills.map(|(p, _)| ((p.bounds().left() * 10.0).round() as i32, (p.bounds().right() * 10.0).round() as i32)).collect()
+    }
+
+    #[test]
+    fn codebox_keeps_spaces() {
+        crate::fonts::init().unwrap();
+        let (dollar, cmd) = (r#"<span class="g">$</span>"#, r#"<span class="o">podman ps</span>"#);
+        let want = code(&format!("{dollar}&nbsp;{cmd}"));
+        assert_eq!(want.len(), 2);
+        assert_ne!(code(&format!("{dollar}{cmd}")), want, "no space where none is written");
+        // one space, however it is written
+        for s in [" ", "   ", "\n  "] {
+            assert_eq!(code(&format!("{dollar}{s}{cmd}")), want, "{s:?}");
+        }
+        assert_eq!(code(&format!("  {dollar} {cmd} \n")), want, "spaces at the ends don't count");
+        // the space can be in the text or inside a span
+        let plain = code(&format!("{dollar}&nbsp;podman ps"));
+        assert_eq!(code(&format!("{dollar} podman ps")), plain);
+        assert_eq!(code(r#"<span class="g">$ </span>podman ps"#), plain);
+        assert_eq!(code(r#"<span class="g">$ </span> <span class="o"> podman ps</span>"#), want, "three in a row are one");
+        // a space in Inter is as wide as `&nbsp;` in Inter
+        let inter = |s: &str| code(&format!(r#"{dollar}<span style="font-family:Inter;font-size:30px">{s}→ text</span>"#));
+        assert_eq!(inter(" "), inter("&nbsp;"));
+    }
+
+    #[test]
+    fn keys_fit_their_text() {
+        crate::fonts::init().unwrap();
+        let build = |names: &[&str], text: &str, o: O| keys(800, &names.iter().map(|s| s.to_string()).collect::<Vec<_>>(), text, theme().g, o).0;
+        let els = build(&["Ctrl", "B"], "my prefix", o().at(0.1));
+        let [panel, ctrl, b, text] = &els[..] else { panic!("a panel, two keys and a text, got {}", els.len()) };
+        assert!((panel.bbox.x + panel.bbox.w / 2.0 - 960.0).abs() <= 1.0, "centered");
+        assert_eq!((b.bbox.w, b.bbox.h), (88.0, 88.0), "a key with one letter is a square");
+        assert!(ctrl.bbox.w > b.bbox.w && ctrl.bbox.right() < b.bbox.x && b.bbox.right() < text.bbox.x);
+        let (left, right) = (ctrl.bbox.x - panel.bbox.x, panel.bbox.right() - text.bbox.right());
+        assert!((left - 26.0).abs() < 1.0 && (right - 30.0).abs() <= 1.0, "{left} {right}");
+        let at: Vec<f32> = els.iter().map(|e| e.anim.unwrap().tin).collect();
+        assert!(at.is_sorted(), "{at:?}");
+
+        let longer = build(&["Ctrl", "B"], "my prefix, twice", o());
+        assert!(longer[0].bbox.w > panel.bbox.w && longer[0].anim.is_none());
+        assert_eq!(build(&["Esc"], "", o()).len(), 2, "no text");
+        assert_eq!(build(&["Esc"], "", o().x(60))[0].bbox.x, 60.0);
+        let (small, angle) = (build(&["Esc"], "", o().size(22)), build(&["<C-b>"], "", o()));
+        assert_eq!(small[0].bbox.h, 64.0);
+        assert!(angle[1].bbox.w > 150.0, "a name in angle brackets is not markup");
     }
 }

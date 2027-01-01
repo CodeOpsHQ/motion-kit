@@ -3,6 +3,7 @@
 //! expressions (`expr.rs`), and the builder that turns them into renderable scenes (`build.rs`).
 mod build;
 pub mod expr;
+mod fit;
 pub mod model;
 
 use crate::paint::{Rgba, TRANSPARENT, hex, rgba};

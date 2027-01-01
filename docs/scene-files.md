@@ -123,6 +123,7 @@ these settings.
 | `card` | Empty rounded panel with a shadow; put text on top. |
 | `chip` | Pill badge, outlined or filled. |
 | `codebox` | One-line terminal or code box. |
+| `keys` | Keyboard keys in a panel with a text after them: `[Ctrl] [B]  my prefix`. |
 | `window` | Code window with a macOS-style title bar. |
 | `icon` | ✓ / ✗ / ⚠ (`kind: check`, `cross` or `warn`). |
 | `number` | Numbered circle, for lists and recaps. |
@@ -186,6 +187,7 @@ Every text field accepts a small HTML-like markup:
 | `<span class="mono">…</span>` | JetBrains Mono; combine classes: `class="mono g"` |
 | `<span style="font-family:Inter;font-weight:800;font-size:36px;color:#FF8A3D">…</span>` | inline style |
 | `<br>` | line break |
+| a space | several in a row (or a new line) count as one, like in HTML; write `&nbsp;` for more |
 | `&amp; &lt; &gt; &nbsp; &quot;` | entities (write `&amp;` for `&`) |
 | `<span class="g" data-in="0.2" data-anim="blink">▌</span>` | blinking cursor |
 | `<span data-in="0" data-anim="dots"></span>` | animated "…" |
@@ -208,6 +210,20 @@ error: video.yaml: scene "hello", element 3 (node): field y: unknown variable $y
 
 Unknown fields, elements, colors and variables, bad sizes, missing `dur`, duplicate scene names and
 variable loops are all reported with their location and, where possible, a suggestion.
+
+`motion check` also measures the text. One that is too long is never cut: it runs out of the picture
+or over the border of its box. That is a warning, the file still renders:
+
+```text
+$ motion check video.yaml
+warning: scene "05_ports", element 3 (codebox "$ podman run -d --name web -p…"): the text runs 84 px out of its box on the right
+warning: scene "07_keys", element 2 (text "every window"): the text touches the border of the box behind it on the right
+video.yaml: ok, 12 scenes, 1920x1080 @ 30 fps, 2 warnings
+```
+
+It looks at the picture's edges, at the box of a `node`, `codebox`, `window`, `number` or `chip`, at the
+`w` of a text, at a `box`, `card`, `window` or `node` that a text was put on, and at chapter titles that
+need a second line.
 
 ## Editor support
 

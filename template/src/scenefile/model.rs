@@ -446,6 +446,7 @@ pub enum Element {
     Card(Card),
     Chip(Chip),
     Codebox(Codebox),
+    Keys(Keys),
     Icon(Icon),
     Number(Number),
     Arrow(Arrow),
@@ -468,6 +469,7 @@ impl Element {
             Element::Card(_) => "card",
             Element::Chip(_) => "chip",
             Element::Codebox(_) => "codebox",
+            Element::Keys(_) => "keys",
             Element::Icon(_) => "icon",
             Element::Number(_) => "number",
             Element::Arrow(_) => "arrow",
@@ -479,6 +481,34 @@ impl Element {
             Element::Spinner(_) => "spinner",
         }
     }
+}
+
+/// Keyboard keys in a panel, with an optional text after them: `[Ctrl] [B]  my prefix`. The width comes
+/// from the text. The keys pop in one after another, then the text fades in.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Keys {
+    /// Left edge in px. Omit to center the panel in the picture.
+    #[serde(default)]
+    pub x: Option<Num>,
+    pub y: Num,
+    /// The keys, in the order they are pressed, e.g. `["Ctrl", "B"]` or `["Ctrl+Space", "z"]`. Plain text, no markup.
+    pub keys: Vec<String>,
+    /// What the keys do, written after them. Markup allowed.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Color of the border and the text (default green `g`).
+    #[serde(default)]
+    pub color: Option<String>,
+    /// Font size in px (default 44). The keys and the panel (128 px high) grow with it.
+    #[serde(default)]
+    pub size: Option<Num>,
+    /// Time in seconds when the panel appears. Omit to show everything from the start.
+    #[serde(rename = "in", default)]
+    pub tin: Option<Num>,
+    /// Time in seconds when everything fades out (0.35 s).
+    #[serde(default)]
+    pub out: Option<Num>,
 }
 
 /// Chapter title card ("CHAPTER n", outlined number, title, green bar, subtitle). Scene length defaults to 3.5 s.

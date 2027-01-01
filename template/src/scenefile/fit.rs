@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT
+//! `motion check`: text that is too long for its place. The layout never cuts a text, so one that is
+//! too long runs out of the picture, out of its box or over the border, and only the picture shows it.
+//! The elements are already built here, so this measures the real outlines of the letters.
+use super::model::Element;
+use crate::paint::R;
+use crate::scene::{Content, El, Prim};
+
+/// One element of a scene with what it was built into.
+pub struct Placed<'a> {
+    pub el: &'a Element,
+    pub els: &'a [El],
+}
+
+/// Less than this (px) is rounding, not a problem.
+const TOL: f32 = 1.0;
+/// Closer than this (px) to the border of a box looks like touching it. (The tightest text that
+/// looks right in the 440 scenes this was tried on has 5.9 px.)
+const NEAR: f32 = 4.0;
+
+/// Warnings for one scene, e.g. `scene "intro", element 3 (text "podman ps"): 40 px too wide for the picture`.
+pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32)) -> Vec<String> {
+    let picture = R::new(0.0, 0.0, canvas.0, canvas.1);
+    let mut out = vec![];
+    // a chapter title that wraps lands on the green bar under it
+    if let [_, _, title, bar, ..] = chapter
+        && let Some(t) = ink(std::slice::from_ref(title))
+        && t.bottom() > bar.bbox.y
+    {
+        out.push(format!("scene {scene:?}, chapter: the title needs more than one line and runs into the bar under it"));
+    }
+    for (i, p) in placed.iter().enumerate() {
+        let Some(text) = ink(p.els) else { continue };
+        let problem = over(text.union(own_width(p).unwrap_or(text)), picture, "of the picture")
+            .or_else(|| in_box(text, own_box(p)?, "its box"))
+            .or_else(|| over(text, given_width(p, text)?, "of its width `w`"))
+            .or_else(|| in_box(text, box_behind(p, text, &placed[..i])?, "the box behind it"));
+        if let Some(what) = problem {
+            out.push(format!("scene {scene:?}, element {} ({}{}): the text {what}", i + 1, p.el.kind(), said(p.el)));
+        }
+    }
+    out
+}
+
+/// The side where `a` has the least space inside `b` (negative: it sticks out), with its name.
+fn tightest(a: R, b: R) -> (f32, &'static str) {
+    let sides = [(b.right() - a.right(), "on the right"), (a.x - b.x, "on the left"), (b.bottom() - a.bottom(), "at the bottom"), (a.y - b.y, "at the top")];
+    sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap()
+}
+
+fn over(a: R, b: R, what: &str) -> Option<String> {
+    let (space, side) = tightest(a, b);
+    (space < -TOL).then(|| format!("runs {} px out {what} {side}", (-space).ceil()))
+}
+
+fn in_box(a: R, b: R, what: &str) -> Option<String> {
+    let (space, side) = tightest(a, b);
+    over(a, b, &format!("of {what}")).or_else(|| (space < NEAR).then(|| format!("touches the border of {what} {side}")))
+}
+
+/// The box around the visible letters.
+fn ink(els: &[El]) -> Option<R> {
+    let prims = els.iter().flat_map(|e| match &e.content {
+        Content::Prims(p) => p.as_slice(),
+        Content::Variants(v) => v.last().map_or(&[][..], |p| p),
+        Content::Line { .. } => &[],
+    });
+    let mut b: Option<R> = None;
+    for p in prims {
+        let Prim::Glyphs { fills, stroke, .. } = p else { continue };
+        for (path, _) in fills.iter().filter(|f| f.1.visible() || stroke.is_some()) {
+            let r = R::from_sk(path.bounds());
+            b = Some(b.map_or(r, |b| b.union(r)));
+        }
+    }
+    b
+}
+
+/// An element whose box is as wide as its text: the whole box has to fit in the picture.
+fn own_width(p: &Placed) -> Option<R> {
+    let auto = matches!(p.el, Element::Keys(_)) || matches!(p.el, Element::Chip(c) if c.w.is_none());
+    auto.then(|| p.els[0].bbox)
+}
+
+/// The element's own box.
+fn own_box(p: &Placed) -> Option<R> {
+    let own = matches!(p.el, Element::Node(_) | Element::Codebox(_) | Element::Window(_) | Element::Number(_) | Element::Chip(_));
+    own.then(|| inside(p.els))
+}
+
+/// The inside of a box: without its border.
+fn inside(els: &[El]) -> R {
+    let border = match &els[0].content {
+        Content::Prims(p) => if let Some(Prim::Box { border: Some((w, _)), .. }) = p.first() { *w } else { 0.0 },
+        _ => 0.0,
+    };
+    els[0].bbox.inflate(-border)
+}
+
+/// The `w` of a text. Only the sides count: a text has no height of its own.
+fn given_width(p: &Placed, text: R) -> Option<R> {
+    let has_w = matches!(p.el, Element::Text(t) if t.w.is_some()) || matches!(p.el, Element::Title(t) if t.w.is_some());
+    has_w.then(|| R::new(p.els[0].bbox.x, text.y, p.els[0].bbox.w, text.h))
+}
+
+/// The smallest box, card or window drawn earlier that a text was put on (its first letters are inside).
+fn box_behind(p: &Placed, text: R, earlier: &[Placed]) -> Option<R> {
+    if !matches!(p.el, Element::Text(_) | Element::Title(_)) {
+        return None;
+    }
+    let (x, y) = (text.x + text.h.min(text.w) / 2.0, text.y + text.h / 2.0);
+    earlier
+        .iter()
+        .filter(|e| matches!(e.el, Element::Box(_) | Element::Card(_) | Element::Window(_) | Element::Node(_)) && together(e.els, p.els))
+        .map(|e| inside(e.els))
+        .filter(|b| b.x < x && x < b.right() && b.y < y && y < b.bottom())
+        .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+}
+
+/// Both are on the screen at some moment.
+fn together(a: &[El], b: &[El]) -> bool {
+    let span = |e: &[El]| e[0].anim.map_or((0.0, f32::INFINITY), |a| (a.tin, a.out.unwrap_or(f32::INFINITY)));
+    let ((a0, a1), (b0, b1)) = (span(a), span(b));
+    a0 < b1 && b0 < a1
+}
+
+/// The start of the text, to find the element in the file.
+fn said(el: &Element) -> String {
+    let text = match el {
+        Element::Text(e) => &e.text,
+        Element::Label(s) => s,
+        Element::Title(e) => &e.text,
+        Element::Node(e) => &e.title,
+        Element::Chip(e) => &e.text,
+        Element::Codebox(e) => &e.text,
+        Element::Window(e) => &e.title,
+        Element::Keys(e) => &e.keys.join(" "),
+        _ => return String::new(),
+    };
+    let plain = crate::text::plain(text);
+    let short: String = plain.chars().take(30).collect();
+    format!(" \"{}{}\"", short.trim_end(), if short.len() < plain.len() { "…" } else { "" })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// The warnings for one scene with these elements (YAML flow maps, one per line).
+    fn warnings(elements: &[&str]) -> Vec<String> {
+        crate::fonts::init().unwrap();
+        let list: String = elements.iter().map(|e| format!("      - {e}\n")).collect();
+        let src = format!("scenes:\n  - name: s\n    dur: 3\n    elements:\n{list}");
+        let file = crate::scenefile::parse(Path::new("t.yaml"), &src).unwrap();
+        crate::scenefile::build::build(file, Path::new(".")).unwrap().warnings
+    }
+
+    /// Exactly one warning, with these words in it.
+    fn one(elements: &[&str], words: &[&str]) {
+        let w = warnings(elements);
+        assert!(w.len() == 1 && words.iter().all(|x| w[0].contains(x)), "{words:?} expected, got {w:?}");
+    }
+
+    const LONG: &str = "a command that is much too long for the place it was put in";
+
+    #[test]
+    fn finds_text_that_is_too_long() {
+        one(&[&format!("text: {{ x: 1200, y: 100, text: {LONG}, nowrap: true }}")], &["scene \"s\", element 1 (text \"a command that is much too lon…\")", "out of the picture on the right"]);
+        one(&[&format!("codebox: {{ x: 100, y: 100, w: 600, h: 100, text: {LONG} }}")], &["(codebox", "out of its box on the right"]);
+        one(&["node: { x: 100, y: 100, w: 200, h: 120, title: averyveryverylongname }"], &["(node", "its box"]);
+        one(&[&format!("node: {{ x: 100, y: 100, w: 400, h: 120, title: short, sub: {LONG} {LONG} }}")], &["(node", "its box at the"]);
+        one(&["window: { x: 100, y: 100, w: 300, h: 200, title: a_long_file_name.container }"], &["(window", "its box on the right"]);
+        one(&["chip: { x: 1750, y: 100, h: 60, text: too wide }"], &["(chip", "the picture on the right"]);
+        one(&["chip: { x: 1700, y: 100, h: 60, text: too far right }"], &["(chip", "its box at the"]); // it wraps
+        one(&["chip: { x: 100, y: 100, h: 60, w: 100, text: too narrow }"], &["(chip", "its box"]);
+        one(&["keys: { x: 1500, y: 800, keys: [Ctrl, B], text: my prefix }"], &["(keys \"Ctrl B\")", "the picture on the right"]);
+        one(&[&format!("text: {{ x: 0, y: 100, w: 400, center: true, nowrap: true, text: {LONG} }}")], &["its width `w` on the right"]);
+    }
+
+    #[test]
+    fn finds_text_on_a_box_that_is_too_small() {
+        let note = |w: u32| format!("box: {{ x: 600, y: 800, w: {w}, h: 108, border: {{ width: 3, color: g }} }}");
+        let text = "text: { x: 630, y: 826, text: every window, nowrap: true }";
+        assert_eq!(warnings(&[&note(400), text]), [""; 0]);
+        one(&[&note(300), text], &["element 2", "out of the box behind it on the right"]);
+        // the text ends 358 px after the left edge of the box: inside, but on the border
+        let w = (300..420).filter(|w| warnings(&[&note(*w), text]).iter().any(|m| m.contains("touches the border of the box behind it on the right"))).count();
+        assert!((4..=6).contains(&w), "{w}");
+        // a box that is gone before the text comes is not behind it
+        let gone = note(300).replace("h: 108", "h: 108, in: 0, out: 1");
+        assert_eq!(warnings(&[&gone, &text.replace("nowrap: true", "nowrap: true, in: 1.5")]), [""; 0]);
+    }
+
+    #[test]
+    fn a_chapter_title_has_one_line() {
+        let card = |title: &str| {
+            crate::fonts::init().unwrap();
+            let file = crate::scenefile::parse(Path::new("t.yaml"), &format!("scenes: [{{ name: c, chapter: {{ n: 1, title: {title}, sub: text }} }}]")).unwrap();
+            crate::scenefile::build::build(file, Path::new(".")).unwrap().warnings
+        };
+        assert_eq!(card("Daemonless"), [""; 0]);
+        assert!(card(LONG)[0].contains("more than one line"));
+    }
+
+    #[test]
+    fn our_own_files_have_no_warnings() {
+        crate::fonts::init().unwrap();
+        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml"] {
+            assert_eq!(crate::scenefile::load(Path::new(f)).unwrap().warnings, [""; 0], "{f}");
+        }
+    }
+}

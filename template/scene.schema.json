@@ -831,6 +831,18 @@
         {
           "type": "object",
           "properties": {
+            "keys": {
+              "$ref": "#/$defs/Keys"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "keys"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "icon": {
               "$ref": "#/$defs/Icon"
             }
@@ -1145,6 +1157,87 @@
           "type": "string",
           "const": "warn"
         }
+      ]
+    },
+    "Keys": {
+      "description": "Keyboard keys in a panel, with an optional text after them: `[Ctrl] [B]  my prefix`. The width comes\nfrom the text. The keys pop in one after another, then the text fades in.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Color of the border and the text (default green `g`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "in": {
+          "description": "Time in seconds when the panel appears. Omit to show everything from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keys": {
+          "description": "The keys, in the order they are pressed, e.g. `[\"Ctrl\", \"B\"]` or `[\"Ctrl+Space\", \"z\"]`. Plain text, no markup.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "out": {
+          "description": "Time in seconds when everything fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in px (default 44). The keys and the panel (128 px high) grow with it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the keys do, written after them. Markup allowed.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "x": {
+          "description": "Left edge in px. Omit to center the panel in the picture.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "y",
+        "keys"
       ]
     },
     "Line": {

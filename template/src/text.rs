@@ -217,6 +217,13 @@ pub fn parse(src: &str, base: &TStyle) -> Vec<Item> {
     items
 }
 
+/// The text without its markup, on one line.
+pub fn plain(src: &str) -> String {
+    let st = TStyle::new(Family::Mono, 400, 10.0, theme().w);
+    let text: String = parse(src, &st).iter().map(|it| if let Item::Text(s, _) = it { s.as_str() } else { " " }).collect();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// One positioned glyph; (x, y) is the baseline origin relative to the text box top-left.
 #[derive(Clone, Copy, Debug)]
 pub struct Glyph {

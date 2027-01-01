@@ -74,7 +74,8 @@ Defaults in brackets. All sizes in px.
 | `node` | `x y w h title`, `sub` `color`[line] `tsize`[40] `tcolor` `ssize`[26] `dashed` `glow` + anim | rounded diagram box, mono title + gray subtitle, centered. Typical 300–420 × 140–200. |
 | `card` | `x y w h`, `color`[line] `bg` + anim | empty panel; put text on top with `text`. Warning card: `color: o, bg: "rgba(40,20,8,0.85)"`. |
 | `chip` | `x y h text`, `color`[g] `fill` `w` `size`[30] + anim | pill badge; `fill: true` = solid with dark text. |
-| `codebox` | `x y w h text`, `size`[48] `center` `color`[line border] + anim | terminal line, mono. Typical h 100–160. Text: `'<span class="g">$</span>&nbsp;<span class="w">podman ps</span>'`. |
+| `codebox` | `x y w h text`, `size`[48] `center` `color`[line border] + anim | terminal line, mono. Typical h 100–160. Text: `'<span class="g">$</span> podman ps'` (several spaces count as one; `&nbsp;` for more). |
+| `keys` | `y keys: ["Ctrl", "B"]`, `x`[centered] `text` `color`[g] `size`[44] `in` `out` | keyboard keys in a panel (128 px high), for shortcuts over a recording: y 818 = bottom. The width comes from the text. One key per entry; `"Ctrl+Space"` is one key too. |
 | `icon` | `kind: check \| cross \| warn`, `x y`, `size`[48] + anim | check = green, cross/warn = orange. Usually `anim: pop`, size 64–72. |
 | `number` | `x y n`, `size`[84] `color`[g] + anim | numbered circle (lists, recap). |
 | `arrow` | `from: [x,y]` + `to: [x,y]` or `points: [[x,y], …]`, `color`[gr] `width`[5] `in` `dur` | draws itself, head at the end. Leave ~8 px gap to the boxes it connects. |
@@ -121,5 +122,5 @@ More examples: `scenes/podman.yaml` (a whole video, 30 scenes) and `examples/`.
 - Every scene has a unique `name` and a `dur` (or `chapter`).
 - Only the fields listed above (misspelled fields are errors). `in` values are within `dur`.
 - Text fits: roughly 0.55 × size px per character for Inter, 0.6 × size for mono; widen boxes or
-  shrink text if needed. Nothing goes past x 1840.
+  shrink text if needed. Nothing goes past x 1840. `motion check` measures it and warns.
 - Arrows start/end ~8 px outside the boxes they connect; vertical centers line up (`y + h / 2`).

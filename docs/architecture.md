@@ -10,8 +10,9 @@ scene file (YAML / TOML / RON)
    │  scenefile/expr.rs    evaluate "$x0 + $w / 2" expressions, $W/$H, cycle detection
    ▼
 scenefile/build.rs         theme, canvas, fonts, background options; each element → helpers
+   │  scenefile/fit.rs     text that is too long for its place → the warnings of `motion check`
    ▼
-helpers.rs                 the building blocks: txt, node, card, chip, codebox, arrow, …
+helpers.rs                 the building blocks: txt, node, card, chip, codebox, keys, arrow, …
    ▼
 scene.rs                   sprites (pre-rendered layers) + animation tracks per element
    │  text.rs              markup parser, line layout with CSS-like metrics

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../scene.schema.json
+# Keyboard shortcuts to lay over a screen recording:
+#   motion render examples/keys.yaml out --transparent      (ProRes 4444 .mov with alpha)
+scenes:
+  - name: K01_prefix
+    dur: 3
+    elements:
+      - keys: { y: 818, keys: ["Ctrl", "B"], text: "my prefix", in: 0.05 }
+
+  - name: K02_split
+    dur: 3
+    elements:
+      - keys: { y: 818, keys: ["Ctrl+B", "%"], text: 'split <span class="w">left and right</span>', in: 0.05 }
+
+  # orange = it doesn't work; without `text`, and somewhere else on the screen
+  - name: K03_more
+    dur: 3
+    elements:
+      - keys: { y: 818, keys: ["Ctrl", "`"], text: "nothing happens", color: o, in: 0.05 }
+      - keys: { x: 80, y: 80, keys: ["Esc"], size: 32, in: 0.6, out: 2.4 }

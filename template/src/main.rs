@@ -139,7 +139,12 @@ const CHECK_LONG_ABOUT: &str = "\
 Parse and validate a scene file without rendering anything.
 
 Mistakes are reported with the file, line and column, and a suggestion where one fits:
-  unknown field `colr`, expected one of ... (did you mean `color`?)";
+  unknown field `colr`, expected one of ... (did you mean `color`?)
+
+Text that is too long is a warning (the file still renders): it runs out of the picture, out of its
+box or its width `w`, or it touches the border.
+  scene \"05_ports\", element 3 (codebox \"$ podman run -d --name web -p…\"): the text runs 84 px out of
+  its box on the right";
 
 const ELEMENTS_HELP: &str = "\
 EXAMPLES:
@@ -314,7 +319,15 @@ fn run() -> Result<()> {
         }
         Cmd::Check { file } => {
             let l = scenefile::load(&file)?;
-            println!("{}: ok, {} scenes, {}x{} @ {} fps", file.display(), l.scenes.len(), l.width, l.height, l.fps);
+            for w in &l.warnings {
+                println!("warning: {w}");
+            }
+            let found = match l.warnings.len() {
+                0 => String::new(),
+                1 => ", 1 warning".into(),
+                n => format!(", {n} warnings"),
+            };
+            println!("{}: ok, {} scenes, {}x{} @ {} fps{found}", file.display(), l.scenes.len(), l.width, l.height, l.fps);
             Ok(())
         }
         Cmd::List { file } => {
@@ -461,7 +474,7 @@ mod tests {
             assert!(h.contains("EXAMPLE"), "`motion help {}` has no examples", sub.get_name());
         }
         crate::elements::print(None).unwrap();
-        for name in ["text", "label", "node", "arrow", "codebox", "box", "spinner"] {
+        for name in ["text", "label", "node", "arrow", "codebox", "keys", "box", "spinner"] {
             crate::elements::print(Some(name)).unwrap();
         }
         assert!(crate::elements::print(Some("nod")).is_err());
