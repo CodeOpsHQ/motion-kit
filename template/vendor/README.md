@@ -6,5 +6,5 @@ when the `builtin-x264` feature is on (the default).
 
 **License:** GPL-2.0-or-later, see [`COPYING`](COPYING) (copied from the tarball). This is
 not covered by the project's MIT license. A `motion` binary built with it is distributed under
-GPL-2.0-or-later as a whole, and this directory plus the rest of the repository is its
+GPL-3.0-or-later as a whole (version 3 because of its Apache-2.0 parts), and this directory plus the rest of the repository is its
 corresponding source.

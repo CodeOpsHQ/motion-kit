@@ -1,10 +1,10 @@
 [package]
 name = "codeops-motion"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "CodeOps HQ motion graphics: scene files (YAML/TOML/RON) rendered to video or PNG (no browser)"
 publish = false
-license = "MIT AND GPL-2.0-or-later"  # our code is MIT; the bundled x264 (vendor/, feature builtin-x264) is GPL-2.0-or-later, which makes default binaries GPL as a whole; OpenH264 (crate dependency) is BSD-2-Clause
+license = "MIT AND GPL-2.0-or-later"  # our code is MIT; the bundled x264 (vendor/, feature builtin-x264) is GPL-2.0-or-later, which makes default binaries GPL-3.0-or-later as a whole (version 3 because of the Apache-2.0 crates and syntax rules); OpenH264 (crate dependency) is BSD-2-Clause
 
 [[bin]]
 name = "motion"

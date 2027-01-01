@@ -74,6 +74,24 @@ The PR-1 to PR-4 inserts in the Podman video's partner segment were made this wa
    x = 180, y = 130).
 3. Use `codeops-recording-mask-4k.png` as a track matte (luma) for the rounded corners.
 
+## Show the keys that are pressed
+
+Render the shortcut with a transparent background, and put the clip on the track above the recording:
+
+```yaml
+scenes:
+  - name: K01_prefix
+    dur: 3
+    elements:
+      - keys: { y: 818, keys: ["Ctrl", "B"], text: "my prefix", in: 0.05 }
+```
+
+```bash
+motion render keys.yaml out --transparent --4k      # -> out/K01_prefix.mov
+```
+
+All options: [Keyboard shortcuts](scene-files.md#keyboard-shortcuts).
+
 ## Blur something private first
 
 To hide a token, an e-mail address or a repository URL, blur a `w×h` box at `x,y` of the original

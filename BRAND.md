@@ -9,10 +9,11 @@
 | Background (edge) | `#060A14` | gradient edge, code boxes |
 | **Green (primary accent)** | `#3DDC84` | "good" / Podman / success / highlights |
 | **Orange (warning accent)** | `#FF8A3D` | "bad" / root / warnings / errors |
-| Blue (neutral accent) | `#5AA9FF` | neutral nodes, keys in code |
+| Blue (neutral accent) | `#5AA9FF` | neutral nodes |
 | Text | `#F4F7FB` | headlines and body |
 | Muted text | `#8A97B2` | subtitles, labels |
 | Lines / borders | `#2A3A5E` | card borders, dividers |
+| Code windows | Tokyo Night (`tokyonight-night`) | every `code` element, like the terminal recordings |
 
 **Rule:** green = what we recommend, orange = what to avoid, blue = neutral. Don't use YouTube red.
 
@@ -36,5 +37,6 @@ Radial navy gradient, a 60 px green grid at 6% opacity (masked toward the edges)
 ## Screen recordings
 
 - Record at 4K (or 1080p with large fonts), dark theme.
-- Present them in the rounded frame (`frame-recording.sh`).
+- Present them in the rounded frame (`motion frame`).
+- Shortcuts that are pressed: the `keys` element at the bottom (y 818).
 - Blur anything private before publishing: tokens, repo URLs with IDs, emails, IPs.

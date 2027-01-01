@@ -175,15 +175,16 @@ LTO, one codegen unit, stripped symbols and `panic = "abort"` (opt-level stays 3
 change the output; the golden stills stay byte-identical. The embedded files are compressed
 losslessly: the intro sounds are FLAC (half the size of the WAVs, decoded bit-exact), the fallback
 TTF fonts are deflate-compressed at build time and restored byte for byte, and the logo PNG is
-recompressed with identical pixels. UPX is not used: it triggers antivirus false positives on
+recompressed with identical pixels. The language rules and themes for `code` add about 3.5 MB. UPX is not used: it triggers antivirus false positives on
 Windows, breaks macOS code signing and slows every start.
 
 ## Tests and checks
 
 ```bash
 cd template
-cargo test --release      # unit tests: expressions, suggestions, schema up to date, the
-                          # three syntaxes agree, help text and `motion elements`
+cargo test --release      # unit tests: expressions, suggestions, schema and license texts up to date,
+                          # the three syntaxes agree, help text and `motion elements`, text that is
+                          # too long, key widths, typing and marks of `code`, languages and colors
 cargo clippy --release --all-targets
 ```
 

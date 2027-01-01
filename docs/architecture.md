@@ -47,6 +47,22 @@ cli.rs                     options every rendering command shares (size, format,
   green glow, all computed per frame. The drift speeds tie to the grid size, so 16 s loops are
   seamless.
 
+- **Tracks.** The lines of a `code` window are sprites too. A track per line says when each letter
+  becomes visible (a clip at its right edge), when the line moves down to make room for new ones, and
+  when it gets darker because another line is marked. Movement is rounded to whole pixels, so after the
+  typing the picture is byte-identical to a window without typing; a test checks that.
+
+## Showing code
+
+- **Letter grid.** `code.rs` lays out every letter on its own, on a grid as wide as one monospace letter.
+  So the font never joins `--` or `://` into one sign, and a typed line can't shift.
+- **Colors.** `syntax.rs` uses [syntect](https://github.com/trishume/syntect) with the language rules and
+  themes of [bat](https://github.com/sharkdp/bat) (crate `two-face`). Two files are our own, in
+  `assets/syntax/`: the tokyonight theme, adjusted to what Neovim shows, and the rules for configs where
+  each line starts with a command (tmux, Sway, Ghostty, kitty). The whole file is colored first, then the
+  shown lines are cut out of it, so a part of a file has the right colors too.
+- **Unknown files** stay plain text; coloring never fails a render.
+
 ## Matching Chrome
 
 The old videos were rendered by Chrome. To make new clips indistinguishable, several of Chrome's
@@ -99,6 +115,9 @@ the build, 41–48 dB while the logo is scaling.
   resolved lazily, so their order doesn't matter, and loops are detected.
 - **Schema.** `schemars` derives the JSON Schema from the same model. `motion schema` prints it, and
   a test fails if `scene.schema.json` is out of date. `motion elements` also reads it.
+- **Text that doesn't fit.** `scenefile/fit.rs` compares what each element draws with its box, its `w`, the
+  picture and the boxes below it. `motion check` loads the file at both scales for this, because small
+  letters are rounded to whole pixels at 1080p and are a little wider or narrower there than in 4K.
 - **Runtime state.** The theme (palette), the extra color names, the canvas size and the fonts are
   set once per loaded file, so watch mode can reload a changed file, fonts included.
 
@@ -106,6 +125,9 @@ the build, 41–48 dB while the logo is scaling.
 
 - `output.rs` turns each frame into I420 (BT.601 limited range) for H.264, or into un-premultiplied
   RGBA for alpha formats, and hands it to a **sink**: an ffmpeg pipe, x264, OpenH264 or PNG files.
+- **ProRes** is written by ffmpeg's `prores_ks` with a fixed quantizer (`-q:v 1`). Its default tries many
+  quantizers for every slice to reach a bit rate. For motion's pictures that ended at the same quantizer,
+  but took 3 to 4 times as long.
 - **x264** is built from the vendored source by `build.rs` (configure + make, with nasm when
   available) and called through a small C shim, so the Rust code needs no knowledge of x264's
   struct layouts.

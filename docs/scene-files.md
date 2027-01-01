@@ -2,7 +2,7 @@
 
 A **scene file** describes one video. It holds a few optional settings and a list of **scenes**.
 `motion` renders each scene to its own clip, named after the scene. Each scene is a length plus a
-list of **elements**: titles, text, diagram boxes, arrows, code boxes, icons and more, each one
+list of **elements**: titles, text, diagram boxes, arrows, code, keyboard keys, icons and more, each one
 appearing at a given time with an entrance animation.
 
 - [File formats](#file-formats)
@@ -10,6 +10,8 @@ appearing at a given time with an entrance animation.
 - [Settings](#settings)
 - [Scenes](#scenes)
 - [Elements](#elements)
+- [Showing a file](#showing-a-file)
+- [Keyboard shortcuts](#keyboard-shortcuts)
 - [Timing and animation](#timing-and-animation)
 - [Numbers, variables and math](#numbers-variables-and-math)
 - [Colors](#colors)
@@ -97,6 +99,7 @@ All settings are optional.
 | `colors` | brand palette | Override palette names (`g o w gr b line bg`) or add your own: `colors: { purple: "#A06BFF" }`. Overriding `g` recolors everything that is green by default, including the labels, checks, grid and glow. |
 | `background` | grid + glow | `grid` and `glow`: `true`, `false`, or `{ color, opacity }`. `base`: `default` (navy gradient), `none` (transparent), one color, or a list of 3 gradient stop colors. |
 | `fonts` | Inter + JetBrains Mono | `sans` and `mono`: one variable font file, or weight → file (`{ 700: fonts/Bold.ttf, 900: fonts/Black.ttf }`). Paths are relative to the scene file. |
+| `code_theme` | `tokyonight-night` | Color theme of every `code` window, e.g. `dracula`; see [the list](#color-themes). |
 | `vars` | none | Variables for every scene; see [Numbers, variables and math](#numbers-variables-and-math). |
 
 The vertical Shorts example in [examples/shorts.yaml](../template/examples/shorts.yaml) uses most of
@@ -124,8 +127,8 @@ these settings.
 | `chip` | Pill badge, outlined or filled. |
 | `codebox` | One-line terminal or code box. |
 | `code` | Code window with the lines of a real file, in color; lines can be typed and light up ([more](#showing-a-file)). |
-| `keys` | Keyboard keys in a panel with a text after them: `[Ctrl] [B]  my prefix`. |
-| `window` | Code window with a macOS-style title bar. |
+| `keys` | Keyboard keys in a panel with a text after them: `[Ctrl] [B]  my prefix` ([more](#keyboard-shortcuts)). |
+| `window` | Empty window with a macOS-style title bar; for code use `code`. |
 | `icon` | ✓ / ✗ / ⚠ (`kind: check`, `cross` or `warn`). |
 | `number` | Numbered circle, for lists and recaps. |
 | `arrow` | Arrow that draws itself: `from` + `to`, or `points` for an elbow. |
@@ -153,6 +156,8 @@ default.
     mark: [{ find: PublishPort, at: 5 }]  # then this line lights up and the others get darker
 ```
 
+![The code window after the typing, with one line marked](images/code.webp)
+
 - **The lines** have the numbers of the file, also when `lines: "5-20"` shows only a part of it. A line
   can be a number (`7`), a range (`"7-9"`), several (`"3, 7-9"`, only for `mark`) or the line with some
   text in it (`find`), which stays right when the file changes.
@@ -165,15 +170,51 @@ default.
 - **The language** comes from the file name: more than 200 are known, also systemd units, Quadlets and
   the configs of tmux, Sway, Ghostty and kitty. Set `lang` when the name doesn't tell it, as a name or a
   file ending: `lang: rust`, `lang: sh`, `lang: conf`.
-- **The color theme** is tokyonight-night, with the colors Neovim shows. Another one for the whole video:
-  `code_theme: dracula` at the top of the scene file; for one window: `theme: dracula`. Dark:
-  `tokyonight-night`, `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe`, `dracula`,
-  `gruvbox-dark`, `nord`, `one-dark`, `monokai`, `solarized-dark`. Light: `catppuccin-latte`,
-  `gruvbox-light`, `one-light`, `solarized-light`, `github-light`.
-- `text: |` instead of `file` takes the code from the scene file itself.
+- **The code itself** can also be in the scene file: `text: |` instead of `file`. Then set `lang` and,
+  if you like, `title`.
+
+| You want | Write |
+|---|---|
+| the file, without typing | `file: web.container` |
+| a part of it | `lines: "5-20"` |
+| everything typed | `type: [{ at: 0.6 }]` |
+| everything typed in 4 seconds | `type: [{ at: 0.6, dur: 4 }]` |
+| a long file, line after line | `type: [{ at: 0.6, by: line }]` |
+| two places typed one after the other | `type: [{ lines: 3, at: 1 }, { lines: "7-8", at: 4 }]` |
+| a line lights up for 2 seconds | `mark: [{ find: "Image=", at: 3, until: 5 }]` |
 
 `motion watch` renders again when the shown file changes, and `motion check` warns when a line is too
 long or the typing ends after the scene. Example: [template/examples/code.yaml](../template/examples/code.yaml).
+
+### Color themes
+
+The default is `tokyonight-night`, with the colors Neovim shows. `code_theme: dracula` at the top of the
+scene file changes every window, `theme: dracula` only one.
+
+| | |
+|---|---|
+| Dark | `tokyonight-night` `catppuccin-mocha` `catppuccin-macchiato` `catppuccin-frappe` `dracula` `gruvbox-dark` `nord` `one-dark` `monokai` `solarized-dark` |
+| Light | `catppuccin-latte` `gruvbox-light` `one-light` `solarized-light` `github-light` |
+
+## Keyboard shortcuts
+
+`keys` draws keyboard keys in a panel with a text after them, one key after the other:
+
+```yaml
+- keys: { y: 818, keys: ["Ctrl", "B"], text: "my prefix", in: 0.05 }
+```
+
+![Two keys with a text](images/keys.webp)
+
+- Each entry of `keys` is one key cap. `"Ctrl+Space"` in one entry stays one key.
+- All widths come from the text, and the panel is centered. `x` moves its left edge, `y: 818` is the
+  bottom of the picture, and `size` (44) is the size of the letters.
+- `text` is optional and accepts [markup](#text-markup). `color: o` is for a shortcut that doesn't work.
+- To lay it over a screen recording, render it without the background:
+  `motion render keys.yaml out --transparent`. The panel itself is solid, so it stays readable over any
+  picture.
+
+Example: [template/examples/keys.yaml](../template/examples/keys.yaml).
 
 ## Timing and animation
 
@@ -259,9 +300,10 @@ warning: scene "07_keys", element 2 (text "every window"): the text touches the 
 video.yaml: ok, 12 scenes, 1920x1080 @ 30 fps, 2 warnings
 ```
 
-It looks at the picture's edges, at the box of a `node`, `codebox`, `window`, `number` or `chip`, at the
+It measures for 1080p and for 4K, and looks at the picture's edges, at the box of a `node`, `codebox`, `window`, `number` or `chip`, at the
 `w` of a text, at a `box`, `card`, `window` or `node` that a text was put on, and at chapter titles that
-need a second line.
+need a second line. In a `code` window it names the line of the file, and it warns when the typing or a
+mark ends after the scene.
 
 ## Editor support
 
@@ -272,7 +314,8 @@ field descriptions and error highlighting:
 - **VS Code + YAML extension:** first line `# yaml-language-server: $schema=../scene.schema.json`
 - **TOML (Taplo / Even Better TOML):** first line `#:schema ../scene.schema.json`
 
-While editing, `motion watch video.yaml 05_ --at 6` re-renders a PNG preview every time you save.
+While editing, `motion watch video.yaml 05_ --at 6` re-renders a PNG preview every time you save, also
+when you save a file that `code` shows.
 
 ## Writing scenes with Claude
 

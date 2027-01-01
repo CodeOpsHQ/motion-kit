@@ -30,7 +30,9 @@ Third-party parts that are NOT covered by the MIT license above:
 
   The `motion` binary is built with this encoder by default (Cargo feature
   `builtin-x264`). Such a binary, as a whole, is distributed under
-  GPL-2.0-or-later; the MIT-licensed code in it remains available under MIT.
+  GPL-3.0-or-later (version 3 because it also contains Apache-2.0 parts; see
+  template/licenses/GPL-3.0.txt); the MIT-licensed code in it remains available
+  under MIT.
   Build with `--no-default-features` for a binary without x264.
 
 - OpenH264 (Cisco), compiled into `motion` by default (Cargo feature

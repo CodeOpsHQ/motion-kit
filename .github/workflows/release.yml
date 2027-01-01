@@ -278,7 +278,7 @@ jobs:
 
           ## License
 
-          motion is MIT. These binaries include the x264 encoder, so each binary as a whole is distributed under GPL-2.0-or-later (\`LICENSE-x264-GPL-2.0.txt\`); they also include Cisco's OpenH264 compiled from source (BSD-2-Clause). The complete corresponding source is this release's source code archive (x264 is in \`template/vendor/\`). Videos you render are yours.
+          motion is MIT. These binaries include the x264 encoder (GPL-2.0-or-later, \`LICENSE-x264-GPL-2.0.txt\`) and Apache-2.0 parts, so each binary as a whole is distributed under GPL-3.0-or-later (\`LICENSE-GPL-3.0.txt\`); they also include Cisco's OpenH264 compiled from source (BSD-2-Clause). The complete corresponding source is this release's source code archive (x264 is in \`template/vendor/\`). Videos you render are yours.
           EOF
       - uses: softprops/action-gh-release@v2
         with:

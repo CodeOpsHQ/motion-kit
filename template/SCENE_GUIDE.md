@@ -1,7 +1,8 @@
 # CodeOps HQ scene files: guide (paste this into Claude to write new scenes)
 
 You are writing a **scene file** for `motion`, a renderer that turns it into the motion graphics of a
-CodeOps HQ YouTube video (chapter cards, diagrams, terminal boxes, recap, end screen). One file = one
+CodeOps HQ YouTube video (chapter cards, diagrams, terminal boxes, typed code, recap, end
+screen). One file = one
 video; each scene becomes one clip. Write the file in **YAML** unless asked for TOML or RON.
 Output only the file, then a one-line list of the scenes and their lengths.
 
@@ -30,6 +31,7 @@ fps: 30
 colors: { purple: "#A06BFF" }   # add names, or override g o w gr b line bg
 background: { grid: true, glow: true, base: default }   # base: default | none | "#hex" | [3 colors]
 vars: { x0: 330, w: 315 }       # usable in any number as "$x0"
+# code_theme: dracula           # other colors for every `code` window; leave it out for the brand look
 
 scenes:
   - name: 05_ch1_who-runs-containers   # output file name: NN_section_slug
@@ -89,7 +91,7 @@ Defaults in brackets. All sizes in px.
 
 Scene-level `chapter: { n, title, sub }` makes a chapter card (3.5 s unless `dur` is set).
 
-## Two complete scenes to copy
+## Three complete scenes to copy
 ```yaml
 scenes:
   - name: 12_ch2_full-image-names
@@ -116,6 +118,12 @@ scenes:
       - arrow: { from: ["$x0 + $w + 15", "$y + $h / 2"], to: ["$x1 - 15", "$y + $h / 2"], in: 1.6, color: b }
       - arrow: { from: ["$x1 + $w + 15", "$y + $h / 2"], to: ["$x2 - 15", "$y + $h / 2"], in: 3.2, color: g }
       - codebox: { x: 300, y: 680, w: 1320, h: 100, text: '<span class="g">$</span>&nbsp;<span class="w">systemctl --user daemon-reload</span>', size: 40, in: 5.0, anim: wipe, dur: 0.8 }
+
+  - name: 25_ch5_publish-a-port        # a real file: two lines are typed, then explained one by one
+    dur: 11
+    elements:
+      - label: "05 · QUADLETS"
+      - code: { x: 360, y: 130, w: 1200, file: files/web.container, in: 0.2, type: [{ lines: "6-7", at: 1.5 }], mark: [{ find: PublishPort, at: 5.2 }, { find: "Volume=", at: 7.6 }] }
 ```
 More examples: `scenes/podman.yaml` (a whole video, 30 scenes) and `examples/`.
 
@@ -124,4 +132,6 @@ More examples: `scenes/podman.yaml` (a whole video, 30 scenes) and `examples/`.
 - Only the fields listed above (misspelled fields are errors). `in` values are within `dur`.
 - Text fits: roughly 0.55 × size px per character for Inter, 0.6 × size for mono; widen boxes or
   shrink text if needed. Nothing goes past x 1840. `motion check` measures it and warns.
+- Config files, scripts and code are a `code` element with `file:`, never text lines put on a `window`.
+  Typing takes about 1 s per 25 letters: let it end before the next `mark` and before `dur`.
 - Arrows start/end ~8 px outside the boxes they connect; vertical centers line up (`y + h / 2`).

@@ -57,7 +57,7 @@ const LONG_ABOUT: &str = "\
 Render CodeOps HQ motion graphics from scene files (YAML, TOML or RON).
 
 A scene file describes one video: a list of scenes, each with a length and a list of elements
-(titles, text, diagram boxes, arrows, code boxes, icons, ...) that appear at given times. motion
+(titles, text, diagram boxes, arrows, real code, keyboard keys, ...) that appear at given times. motion
 renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
 
 motion also makes the channel intro (`motion intro`, any length, six built-in sounds) and puts
@@ -72,7 +72,7 @@ QUICK START:
   motion render video.yaml out                every scene -> out/<scene>.mp4 (1920x1080)
   motion render video.yaml out 05_,15_ --4k   two scenes at 3840x2160
   motion render video.yaml out --transparent  overlays with alpha (ProRes 4444 .mov)
-  motion elements node                        fields of one element
+  motion elements code                        fields of one element (here: show and type a real file)
   motion intro 12.5 --sound lofi              the channel intro (12.5 s, 4K, with sound)
   motion frame rec.mp4 rec-framed.mp4         a screen recording in the branded frame
 
@@ -126,7 +126,8 @@ EXAMPLES:
   motion still scenes/podman.yaml stills 15_ --transparent";
 
 const WATCH_LONG_ABOUT: &str = "\
-Watch a scene file and re-render PNG previews of the selected scenes every time it is saved.
+Watch a scene file and re-render PNG previews of the selected scenes every time it is saved, or a file
+that one of its `code` elements shows.
 
 Open the PNG in an image viewer that reloads changed files. Errors in the file are printed and
 watching continues, so you can fix them and save again.";
@@ -144,7 +145,7 @@ Mistakes are reported with the file, line and column, and a suggestion where one
   unknown field `colr`, expected one of ... (did you mean `color`?)
 
 Text that is too long is a warning (the file still renders): it runs out of the picture, out of its
-box or its width `w`, or it touches the border.
+box or its width `w`, or it touches the border. So is typing in a `code` window that ends after the scene.
   scene \"05_ports\", element 3 (codebox \"$ podman run -d --name web -p…\"): the text runs 84 px out of
   its box on the right";
 
