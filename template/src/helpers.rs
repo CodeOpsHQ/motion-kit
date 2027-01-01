@@ -560,7 +560,7 @@ pub fn window_card(x: impl N, y: impl N, w: impl N, h: impl N, name: &str, o: O)
 /// Chapter title card (3.5 s).
 pub fn chapter_card(n: u32, t: &str, sub: &str) -> (f32, Els) {
     let els = label(&format!("CHAPTER {n}"))
-        + txt(160, 250, &format!("0{n}"), o().size(230).weight(800).mono().color(TRANSPARENT).text_stroke(4, theme().g).at(0.05).left())
+        + txt(160, 250, &format!("{n:02}"), o().size(230).weight(800).mono().color(TRANSPARENT).text_stroke(4, theme().g).at(0.05).left())
         + txt(160, 545, t, o().size(112).weight(900).ls(-2).at(0.3).up())
         + bar(165, 700, 760, 10, theme().g, o().at(0.6).dur(0.7))
         + txt(160, 745, sub, o().size(46).weight(600).color(theme().gr).at(0.9));
@@ -585,4 +585,16 @@ pub fn spinner(x: impl N, y: impl N, s: impl N, o: O) -> Els {
         prims.push(Prim::Stroke { path, color: theme().g, width: 12.0 * k });
     }
     El::new(prims, R::new(x, y, s, s)).anim(o.anim_with(AnimKind::Spin, 0.6)).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn chapter_numbers_have_two_digits() {
+        crate::fonts::init().unwrap();
+        let width = |n| chapter_card(n, "Title", "Sub").1.0[1].bbox.w;
+        assert_eq!(width(1), width(10), "10 is as wide as 01, not 010");
+        assert!(width(100) > width(10));
+    }
 }
