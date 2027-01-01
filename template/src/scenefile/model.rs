@@ -446,6 +446,7 @@ pub enum Element {
     Card(Card),
     Chip(Chip),
     Codebox(Codebox),
+    Code(Code),
     Keys(Keys),
     Icon(Icon),
     Number(Number),
@@ -469,6 +470,7 @@ impl Element {
             Element::Card(_) => "card",
             Element::Chip(_) => "chip",
             Element::Codebox(_) => "codebox",
+            Element::Code(_) => "code",
             Element::Keys(_) => "keys",
             Element::Icon(_) => "icon",
             Element::Number(_) => "number",
@@ -509,6 +511,158 @@ pub struct Keys {
     /// Time in seconds when everything fades out (0.35 s).
     #[serde(default)]
     pub out: Option<Num>,
+}
+
+/// Lines of a file: a number (`7`), a range (`"7-9"`) or several (`"3, 7-9"`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lines(pub Vec<(usize, usize)>);
+
+impl std::str::FromStr for Lines {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Lines, String> {
+        let one = |p: &str| -> Option<(usize, usize)> {
+            let (a, b) = p.split_once('-').unwrap_or((p, p));
+            let (a, b) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+            (a >= 1 && a <= b).then_some((a, b))
+        };
+        s.split(',').map(one).collect::<Option<Vec<_>>>().map(Lines).ok_or_else(|| format!("lines are a number like 7 or a range like \"7-9\" (the first line is 1), got {s:?}"))
+    }
+}
+
+impl<'de> Deserialize<'de> for Lines {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Lines, D::Error> {
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = Lines;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a line number like 7 or a range like \"7-9\"")
+            }
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<Lines, E> {
+                self.visit_str(&v.to_string())
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<Lines, E> {
+                self.visit_str(&v.to_string())
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Lines, E> {
+                v.parse().map_err(E::custom)
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+impl JsonSchema for Lines {
+    fn schema_name() -> Cow<'static, str> {
+        "Lines".into()
+    }
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "Lines of the file: a number (7), a range (\"7-9\") or several (\"3, 7-9\"). The first line is 1.",
+            "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }]
+        })
+    }
+}
+
+/// Color theme for `code`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum CodeTheme {
+    /// The default.
+    TokyonightNight,
+    CatppuccinMocha,
+    CatppuccinMacchiato,
+    CatppuccinFrappe,
+    CatppuccinLatte,
+    Dracula,
+    GruvboxDark,
+    GruvboxLight,
+    Nord,
+    OneDark,
+    OneLight,
+    Monokai,
+    SolarizedDark,
+    SolarizedLight,
+    GithubLight,
+}
+
+/// How the lines are typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TypeBy {
+    /// Letter by letter with a cursor (default).
+    Letter,
+    /// Line after line, quickly: for long files.
+    Line,
+}
+
+/// Lines of `code` that are typed while the scene runs. The lines below move down to make room.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TypeDef {
+    /// Which lines of the file. Omit `lines` and `find` to type everything.
+    #[serde(default, alias = "line")]
+    pub lines: Option<Lines>,
+    /// Instead of `lines`: the line with this text in it.
+    #[serde(default)]
+    pub find: Option<String>,
+    /// Time in seconds when the typing starts.
+    pub at: Num,
+    /// How many seconds the typing takes (default: 25 letters per second).
+    #[serde(default)]
+    pub dur: Option<Num>,
+    /// `letter` (default) or `line`.
+    #[serde(default)]
+    pub by: Option<TypeBy>,
+}
+
+/// Lines of `code` that light up, while the others get darker.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MarkDef {
+    /// Which lines of the file.
+    #[serde(default, alias = "line")]
+    pub lines: Option<Lines>,
+    /// Instead of `lines`: the line with this text in it. Still right when the file gets new lines.
+    #[serde(default)]
+    pub find: Option<String>,
+    /// Time in seconds when the lines light up.
+    pub at: Num,
+    /// Time in seconds when it ends (default: when the next mark starts, or never).
+    #[serde(default)]
+    pub until: Option<Num>,
+    /// Color (default green `g`; `o` for a warning).
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+element! {
+    /// A code window with the lines of a real file, in color. Lines can be typed (`type`) and light up
+    /// (`mark`). Line numbers are always those of the file.
+    Code {
+        x: Num, y: Num, w: Num,
+        /// Window height in px (default: as high as the lines need).
+        #[serde(default)] h: Option<Num>,
+        /// The file to show. Its path starts at the folder of the scene file.
+        #[serde(default)] file: Option<String>,
+        /// The code itself, instead of `file`. Plain text, no markup.
+        #[serde(default)] text: Option<String>,
+        /// Text in the title bar (default: the file name).
+        #[serde(default)] title: Option<String>,
+        /// Show only these lines, e.g. `"5-20"`.
+        #[serde(default)] lines: Option<Lines>,
+        /// Language for the colors, as a name or a file ending: `rust`, `sh`, `yaml`, `conf` … (default: from the file name).
+        #[serde(default)] lang: Option<String>,
+        /// Color theme of the window (default: the file's `code_theme`, or tokyonight-night). Dark: tokyonight-night,
+        /// catppuccin-mocha, catppuccin-macchiato, catppuccin-frappe, dracula, gruvbox-dark, nord, one-dark, monokai,
+        /// solarized-dark. Light: catppuccin-latte, gruvbox-light, one-light, solarized-light, github-light.
+        #[serde(default)] theme: Option<CodeTheme>,
+        /// Letter size in px (default: as big as fits, 18 to 40).
+        #[serde(default)] size: Option<Num>,
+        /// Lines that are typed, e.g. `[{ lines: "7-8", at: 3.2 }]`.
+        #[serde(rename = "type", default)] typed: Vec<TypeDef>,
+        /// Lines that light up, e.g. `[{ lines: 7, at: 5 }]` or `[{ find: "PublishPort", at: 5 }]`.
+        #[serde(default)] mark: Vec<MarkDef>,
+    }
 }
 
 /// Chapter title card ("CHAPTER n", outlined number, title, green bar, subtitle). Scene length defaults to 3.5 s.
@@ -631,6 +785,9 @@ pub struct SceneFile {
     pub background: Option<BackgroundDef>,
     #[serde(default)]
     pub fonts: Option<FontsDef>,
+    /// Color theme for every `code` of this file (default tokyonight-night), e.g. `code_theme: dracula`.
+    #[serde(default)]
+    pub code_theme: Option<CodeTheme>,
     /// Variables usable in any number field as `$name` (values can be expressions too).
     #[serde(default)]
     pub vars: IndexMap<String, Num>,

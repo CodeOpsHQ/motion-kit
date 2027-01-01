@@ -27,6 +27,8 @@ chmod +x "$work/$name/$exe"
 cp "$root/LICENSE" "$work/$name/LICENSE"
 cp "$here/vendor/COPYING" "$work/$name/LICENSE-x264-GPL-2.0.txt"
 cp "$here/licenses/openh264-BSD-2.txt" "$work/$name/LICENSE-openh264-BSD-2.txt"
+cp "$here/licenses/tokyonight-Apache-2.0.txt" "$work/$name/LICENSE-tokyonight-Apache-2.0.txt"
+cp "$here/licenses/syntaxes-and-themes.md" "$work/$name/LICENSES-syntaxes-and-themes.md"
 cp "$here"/fonts/OFL-*.txt "$work/$name/"
 # shell completion scripts, from the binary itself (every release job runs its own binary)
 mkdir "$work/$name/completions"
@@ -57,7 +59,8 @@ Documentation, scene guide and examples: https://github.com/CodeOpsHQ/motion-kit
 
 Licenses: MIT (LICENSE). This binary includes x264 and is therefore distributed under
 GPL-2.0-or-later as a whole (LICENSE-x264-GPL-2.0.txt; source: the release's source archive on
-GitHub). OpenH264: BSD-2-Clause (LICENSE-openh264-BSD-2.txt). Embedded fonts: SIL Open Font
+GitHub). OpenH264: BSD-2-Clause (LICENSE-openh264-BSD-2.txt). Syntax colors: LICENSES-syntaxes-and-themes.md and
+LICENSE-tokyonight-Apache-2.0.txt. Embedded fonts: SIL Open Font
 License 1.1 (OFL-*.txt). Videos you render are yours.
 EOF
 

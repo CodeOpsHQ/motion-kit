@@ -4,3 +4,5 @@
 *.toml text eol=lf
 *.ron text eol=lf
 *.sh text eol=lf
+*.tmTheme text eol=lf
+*.sublime-syntax text eol=lf

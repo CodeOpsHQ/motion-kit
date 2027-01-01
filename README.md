@@ -44,8 +44,8 @@ one fast native program, with no browser, no Node and no video editor templates.
 
 - **Scene files in YAML, TOML or RON.** One file per video and one clip per scene. Variables and
   math in any number (`x: "$x0 + $w / 2"`).
-- **17 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
-  code boxes, code windows, keyboard keys, chips, icons, numbered circles, bars, spinners, chapter cards and more.
+- **18 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
+  code boxes, code windows that type a real file in your favorite color theme (200+ languages), keyboard keys, chips, icons, numbered circles, bars, spinners, chapter cards and more.
 - **Pixel-matched to the original Chrome-based renders,** so new clips sit seamlessly next to old
   ones.
 - **Every output you need:** H.264 MP4, transparent ProRes 4444 `.mov` and VP9 `.webm` overlays, PNG
@@ -197,7 +197,7 @@ everywhere: ffmpeg, then the built-in x264, then the built-in OpenH264.
 motion-kit/
 ├── template/                  motion, the renderer (Rust)
 │   ├── src/                   renderer, scene-file parser, intro, frame, encoders (overview: docs/architecture.md)
-│   ├── assets/                the logo and the intro sounds (FLAC), embedded in motion
+│   ├── assets/                the logo, the intro sounds (FLAC) and the tokyonight colors, embedded in motion
 │   ├── scenes/podman.yaml     all 30 scenes of the Podman video: the reference example
 │   ├── scenes/kit.yaml        the background loops
 │   ├── examples/              hello, the same demo in YAML / TOML / RON, a vertical Short
@@ -239,6 +239,8 @@ change help text, regenerate `docs/cli.md` with `docs/gen-cli.sh`. More in
 | This project: code, scene files, docs, backgrounds, intro | [MIT](LICENSE) |
 | x264 (`template/vendor/`, built in by default) | [GPL-2.0-or-later](template/vendor/COPYING) |
 | OpenH264 (built in by default) | [BSD-2-Clause](template/licenses/openh264-BSD-2.txt) |
+| Language rules and color themes for `code`, from `bat` | [MIT, Apache-2.0, BSD](template/licenses/syntaxes-and-themes.md) |
+| The tokyonight theme ([folke/tokyonight.nvim](https://github.com/folke/tokyonight.nvim), changed) | [Apache-2.0](template/licenses/tokyonight-Apache-2.0.txt) |
 | Fonts: Inter, JetBrains Mono, Liberation Sans | SIL Open Font License 1.1 ([template/fonts/](template/fonts/)) |
 
 Because x264 is GPL, a `motion` binary built with it (including the release downloads) is

@@ -1,0 +1,37 @@
+%YAML 1.2
+---
+# SPDX-License-Identifier: MIT
+# Config files where every line starts with a command or a key: tmux, Sway, Ghostty, kitty, KDL.
+name: Commands
+file_extensions: [conf]
+scope: source.commands
+contexts:
+  main:
+    - match: '^\s*(#|//|;).*$'
+      scope: comment.line.commands
+    - match: '^\s*(\[[^\]]*\])'
+      captures:
+        1: entity.name.function.section.commands
+    - match: '^\s*([^\s={}();"'']+)'
+      captures:
+        1: variable.function.commands
+      push: values
+  values:
+    - match: '\\\n'
+    - match: '$\n?'
+      pop: true
+    - match: '(?<=\s)(#|//)\s.*$'
+      scope: comment.line.commands
+    # a quote that isn't closed on its line is just a letter
+    - match: '"(?:\\.|[^"\\\n])*"|''[^''\n]*'''
+      scope: string.quoted.commands
+    - match: '(?<![\w#])#\h{3,8}\b'
+      scope: constant.other.color.commands
+    - match: '\$\w+'
+      scope: variable.parameter.commands
+    - match: '(?<![\w.$-])-?\d+(\.\d+)?(?![\w.-])'
+      scope: constant.numeric.commands
+    - match: '(?<![\w.-])(true|false|on|off|yes|no)(?![\w.-])'
+      scope: constant.language.commands
+    - match: '='
+      scope: keyword.operator.assignment.commands

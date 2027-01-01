@@ -1,6 +1,6 @@
 # How motion works
 
-`motion` is a single Rust program, about 5,000 lines in [`template/src/`](../template/src). It
+`motion` is a single Rust program, about 9,000 lines in [`template/src/`](../template/src). It
 replaced a Node + headless Chrome pipeline that rendered HTML pages frame by frame, and it is
 carefully matched to those old renders, so new clips look identical to the existing videos.
 
@@ -13,6 +13,8 @@ scenefile/build.rs         theme, canvas, fonts, background options; each elemen
    │  scenefile/fit.rs     text that is too long for its place → the warnings of `motion check`
    ▼
 helpers.rs                 the building blocks: txt, node, card, chip, codebox, keys, arrow, …
+   │  code.rs              the `code` element: lines on a letter grid, typing, room for new lines, marks
+   │  syntax.rs            its colors: the languages and themes of bat (syntect, two-face) and assets/syntax/
    ▼
 scene.rs                   sprites (pre-rendered layers) + animation tracks per element
    │  text.rs              markup parser, line layout with CSS-like metrics

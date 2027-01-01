@@ -7,7 +7,11 @@ use crate::helpers::{self as h, Icon as HIcon, O, o};
 use crate::paint::Rgba;
 use crate::scene::{Els, Scene};
 use crate::background::{Base, BgOpts};
-use std::path::Path;
+use crate::syntax::{self, Lang};
+use crate::theme::WindowColors;
+use crate::code;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 
 /// A loaded scene file: settings + scenes ready to render.
 pub struct Loaded {
@@ -19,6 +23,8 @@ pub struct Loaded {
     pub bg: BgOpts,
     /// Texts that are too long for their place (`motion check` prints them).
     pub warnings: Vec<String>,
+    /// The files that `code` elements show (`motion watch` follows them too).
+    pub files: Vec<PathBuf>,
 }
 
 pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
@@ -38,6 +44,7 @@ pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
     let bg = background(file.background.as_ref(), &palette, &file.vars, width, height)?;
     let mut scenes = vec![];
     let mut warnings = vec![];
+    let files = RefCell::new(vec![]);
     let mut seen = std::collections::HashSet::new();
     for sd in &file.scenes {
         if !seen.insert(sd.name.as_str()) {
@@ -47,7 +54,7 @@ pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
             return Err(format!("scene name {:?} must be a plain file name", sd.name));
         }
         let env = Env::new(&file.vars, Some(&sd.vars), width as f64, height as f64);
-        let cx = Cx { env: &env, pal: &palette, scene: &sd.name };
+        let cx = Cx { env: &env, pal: &palette, dir, files: &files, code_theme: file.code_theme };
         let mut els = Els::new();
         let mut dur_default = None;
         if let Some(ch) = &sd.chapter {
@@ -70,13 +77,13 @@ pub fn build(file: SceneFile, dir: &Path) -> Result<Loaded, String> {
         }
         let ends = starts.iter().skip(1).copied().chain([els.0.len()]);
         let placed: Vec<fit::Placed> = sd.elements.iter().zip(starts.iter().copied().zip(ends)).map(|(el, (a, b))| fit::Placed { el, els: &els.0[a..b] }).collect();
-        warnings.extend(fit::check(&sd.name, &els.0[..chapter], &placed, (width as f32, height as f32)));
+        warnings.extend(fit::check(&sd.name, &els.0[..chapter], &placed, (width as f32, height as f32), dur));
         scenes.push(Scene { name: sd.name.clone(), dur, els });
     }
     if scenes.is_empty() {
         return Err("the file has no scenes".into());
     }
-    Ok(Loaded { width, height, fps, scenes, bg, warnings })
+    Ok(Loaded { width, height, fps, scenes, bg, warnings, files: files.into_inner() })
 }
 
 fn parse_size(s: &str) -> Result<(u32, u32), String> {
@@ -92,8 +99,10 @@ fn parse_size(s: &str) -> Result<(u32, u32), String> {
 struct Cx<'a> {
     env: &'a Env<'a>,
     pal: &'a Palette,
-    #[allow(dead_code)]
-    scene: &'a str,
+    /// The folder of the scene file.
+    dir: &'a Path,
+    files: &'a RefCell<Vec<PathBuf>>,
+    code_theme: Option<CodeTheme>,
 }
 
 type R<T> = Result<T, String>;
@@ -267,6 +276,10 @@ impl Cx<'_> {
                 let opt = self.anim(opt, &cb.tin, cb.anim, &cb.dur, &cb.out)?;
                 h::codebox(self.n("x", &cb.x)?, self.n("y", &cb.y)?, self.n("w", &cb.w)?, self.n("h", &cb.h)?, &cb.text, opt)
             }
+            Element::Code(cd) => {
+                let opt = self.anim(o(), &cd.tin, cd.anim, &cd.dur, &cd.out)?;
+                code::code(&self.code(cd)?, opt)
+            }
             Element::Keys(ks) => {
                 if ks.keys.is_empty() || ks.keys.iter().any(|k| k.trim().is_empty()) {
                     return Err("field keys: give at least one key, and a name for every key, e.g. [\"Ctrl\", \"B\"]".into());
@@ -362,6 +375,97 @@ impl Cx<'_> {
         })
     }
 
+    /// Reads the file of a `code` element, and finds the lines it talks about.
+    fn code(&self, cd: &Code) -> R<code::Code> {
+        let (src, name) = match (&cd.file, &cd.text) {
+            (Some(f), None) => {
+                let path = self.dir.join(f);
+                self.files.borrow_mut().push(path.clone());
+                let src = std::fs::read_to_string(&path).map_err(|e| format!("field file: {}: {e}", path.display()))?;
+                (src, path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            }
+            (None, Some(t)) => (t.clone(), String::new()),
+            _ => return Err("give either `file` or `text`".into()),
+        };
+        let lang = match &cd.lang {
+            None => Lang::of_file(Path::new(&name), &src),
+            Some(l) => Lang::named(l).ok_or_else(|| {
+                let names = Lang::names();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let hint = super::suggest(l, &names).map(|s| format!(" (did you mean `{s}`?)")).unwrap_or_default();
+                format!("field lang: unknown language {l:?}{hint}; use a name or a file ending, e.g. rust, sh, yaml, conf")
+            })?,
+        };
+        let theme = cd.theme.or(self.code_theme).unwrap_or(CodeTheme::TokyonightNight);
+        let src: Vec<&str> = src.trim_end().lines().map(str::trim_end).collect();
+        let last = src.len();
+        let (first, end) = match &cd.lines {
+            None => (1, last),
+            Some(Lines(l)) if l.len() == 1 && l[0].1 <= last => l[0],
+            Some(Lines(l)) if l.len() == 1 => return Err(format!("field lines: the file has only {last} lines")),
+            Some(_) => return Err("field lines: one range, e.g. \"5-20\"".into()),
+        };
+        if last == 0 {
+            return Err("there is no code to show: the file is empty".into());
+        }
+        // where `lines` or `find` points to, counted from the first line that is shown
+        let place = |field: &str, lines: &Option<Lines>, find: &Option<String>| -> R<Vec<(usize, usize)>> {
+            let found = match (lines, find) {
+                (Some(Lines(l)), None) => l.clone(),
+                (None, Some(text)) => {
+                    let hits: Vec<usize> = (first..=end).filter(|n| src[n - 1].contains(text.as_str())).collect();
+                    match hits[..] {
+                        [n] => vec![(n, n)],
+                        [] => return Err(format!("field {field}: no line has {text:?} in it")),
+                        _ => return Err(format!("field {field}: {text:?} is in lines {}; write more of the line, or use `lines`", hits.iter().map(usize::to_string).collect::<Vec<_>>().join(", "))),
+                    }
+                }
+                (None, None) => vec![(first, end)],
+                _ => return Err(format!("field {field}: give either `lines` or `find`")),
+            };
+            match found.iter().find(|(a, b)| *a < first || *b > end) {
+                Some((a, b)) => Err(format!("field {field}: line {} is not shown (only {first} to {end})", if *a < first { a } else { b })),
+                None => Ok(found.iter().map(|(a, b)| (a - first, b - first)).collect()),
+            }
+        };
+        let (mut typed, mut marks) = (vec![], vec![]);
+        for t in &cd.typed {
+            let (at, dur) = (self.n("type.at", &t.at)?, self.on("type.dur", &t.dur)?);
+            for (i, lines) in place("type", &t.lines, &t.find)?.into_iter().enumerate() {
+                if i > 0 {
+                    return Err("field type: one range for each entry, e.g. [{ lines: 3, at: 1 }, { lines: 7, at: 4 }]".into());
+                }
+                if let Some(twice) = typed.iter().find(|o: &&code::Typed| o.lines.0 <= lines.1 && lines.0 <= o.lines.1) {
+                    return Err(format!("field type: line {} is typed twice", first + twice.lines.0.max(lines.0)));
+                }
+                typed.push(code::Typed { lines, at, dur, by_line: t.by == Some(TypeBy::Line) });
+            }
+        }
+        for m in &cd.mark {
+            if m.lines.is_none() && m.find.is_none() {
+                return Err("field mark: say which lines, with `lines` or `find`".into());
+            }
+            let color = self.oc("mark.color", &m.color)?.unwrap_or(crate::theme::theme().g);
+            marks.push(code::Mark { lines: place("mark", &m.lines, &m.find)?, at: self.n("mark.at", &m.at)?, until: self.on("mark.until", &m.until)?, color });
+        }
+        Ok(code::Code {
+            x: self.n("x", &cd.x)?,
+            y: self.n("y", &cd.y)?,
+            w: self.n("w", &cd.w)?,
+            h: self.on("h", &cd.h)?,
+            title: cd.title.clone().unwrap_or(name),
+            lines: syntax::highlight(&src.join("\n"), lang, theme)[first - 1..end].iter().map(|l| expand_tabs(l)).collect(),
+            colors: {
+                let (bg, text) = syntax::window(theme);
+                WindowColors::from(bg, text)
+            },
+            first,
+            size: self.on("size", &cd.size)?,
+            typed,
+            marks,
+        })
+    }
+
     fn stroke_opts(&self, color: &Option<String>, width: &Option<Num>, tin: &Option<Num>, dur: &Option<Num>) -> R<O> {
         let mut opt = o();
         if let Some(c) = self.oc("color", color)? {
@@ -389,6 +493,16 @@ impl Cx<'_> {
         }
         Ok(opt)
     }
+}
+
+/// Tabs as spaces, to the next 4th place.
+fn expand_tabs(line: &[(char, Rgba)]) -> Vec<(char, Rgba)> {
+    let mut out = vec![];
+    for (c, color) in line {
+        let places = if *c == '\t' { 4 - out.len() % 4 } else { 1 };
+        out.extend(std::iter::repeat_n((if *c == '\t' { ' ' } else { *c }, *color), places));
+    }
+    out
 }
 
 fn weight(v: f32) -> R<u16> {

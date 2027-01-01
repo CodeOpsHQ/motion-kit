@@ -20,6 +20,12 @@ pub fn load(path: &Path) -> Result<Loaded> {
     build::build(file, &dir).map_err(|e| anyhow!("{}: {e}", path.display()))
 }
 
+/// For the tests in other modules.
+#[cfg(test)]
+pub fn build_file(file: model::SceneFile) -> Result<Loaded, String> {
+    build::build(file, Path::new("."))
+}
+
 /// Parse only (used by `motion check` and by `load`).
 pub fn parse(path: &Path, src: &str) -> Result<model::SceneFile> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();

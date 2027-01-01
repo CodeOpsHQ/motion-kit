@@ -123,6 +123,7 @@ these settings.
 | `card` | Empty rounded panel with a shadow; put text on top. |
 | `chip` | Pill badge, outlined or filled. |
 | `codebox` | One-line terminal or code box. |
+| `code` | Code window with the lines of a real file, in color; lines can be typed and light up ([more](#showing-a-file)). |
 | `keys` | Keyboard keys in a panel with a text after them: `[Ctrl] [B]  my prefix`. |
 | `window` | Code window with a macOS-style title bar. |
 | `icon` | ✓ / ✗ / ⚠ (`kind: check`, `cross` or `warn`). |
@@ -136,6 +137,43 @@ these settings.
 
 Run `motion elements node` (or any other name) to see every field of an element with its type and
 default.
+
+## Showing a file
+
+`code` puts a real file in a window, so what the video shows is what you tested:
+
+```yaml
+- code:
+    x: 360
+    y: 130
+    w: 1200
+    file: files/web.container             # the path starts at the folder of the scene file
+    in: 0.2
+    type: [{ lines: "6-7", at: 1.5 }]     # these two lines are typed, the lines below move down
+    mark: [{ find: PublishPort, at: 5 }]  # then this line lights up and the others get darker
+```
+
+- **The lines** have the numbers of the file, also when `lines: "5-20"` shows only a part of it. A line
+  can be a number (`7`), a range (`"7-9"`), several (`"3, 7-9"`, only for `mark`) or the line with some
+  text in it (`find`), which stays right when the file changes.
+- **Typing** (`type`) goes letter by letter with a cursor, 25 letters per second; `dur: 2` makes it take
+  exactly 2 seconds. Without `lines` it types everything. For a long file use `by: line`: the lines
+  appear quickly one after another.
+- **Marks** end at `until`, or when the next mark starts. `color: o` for a warning.
+- **The letters** get as big as the window allows (18 to 40 px), and the window as high as the lines
+  need. Set `size` and `h` to decide it yourself. Signs like `--` and `://` are never joined.
+- **The language** comes from the file name: more than 200 are known, also systemd units, Quadlets and
+  the configs of tmux, Sway, Ghostty and kitty. Set `lang` when the name doesn't tell it, as a name or a
+  file ending: `lang: rust`, `lang: sh`, `lang: conf`.
+- **The color theme** is tokyonight-night, with the colors Neovim shows. Another one for the whole video:
+  `code_theme: dracula` at the top of the scene file; for one window: `theme: dracula`. Dark:
+  `tokyonight-night`, `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe`, `dracula`,
+  `gruvbox-dark`, `nord`, `one-dark`, `monokai`, `solarized-dark`. Light: `catppuccin-latte`,
+  `gruvbox-light`, `one-light`, `solarized-light`, `github-light`.
+- `text: |` instead of `file` takes the code from the scene file itself.
+
+`motion watch` renders again when the shown file changes, and `motion check` warns when a line is too
+long or the typing ends after the scene. Example: [template/examples/code.yaml](../template/examples/code.yaml).
 
 ## Timing and animation
 

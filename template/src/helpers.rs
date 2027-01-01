@@ -6,7 +6,7 @@ use crate::fonts::Family;
 use crate::paint::*;
 use crate::scene::*;
 use crate::text::{Flow, Item, Layout, TStyle, glyph_paths, layout, parse};
-use crate::theme::{canvas, theme};
+use crate::theme::{WindowColors, canvas, theme};
 use std::fmt::Display;
 use tiny_skia::{PathBuilder, Transform};
 
@@ -220,7 +220,7 @@ impl O {
 // ------------------------------------------------------------------ text plumbing
 
 /// One line, as wide as the text needs.
-const FREE: Flow = Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false };
+pub const FREE: Flow = Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false };
 
 fn lay(markup: &str, st: TStyle, flow: Flow) -> Layout {
     layout(&parse(markup, &st), &st, &flow)
@@ -230,11 +230,11 @@ fn glyphs(l: &Layout, x: f32, y: f32, tag: u8, o: &O) -> Prim {
     Prim::Glyphs { fills: glyph_paths(l, x, y, tag), stroke: o.text_stroke, glow: o.text_glow }
 }
 
-fn plain(l: &Layout, x: f32, y: f32) -> Prim {
+pub fn plain(l: &Layout, x: f32, y: f32) -> Prim {
     Prim::Glyphs { fills: glyph_paths(l, x, y, 0), stroke: None, glow: None }
 }
 
-fn boxp(r: R, radius: f32, bg: Option<Rgba>, border: Option<(f32, Rgba)>, dashed: bool, shadows: Vec<Shadow>) -> Prim {
+pub fn boxp(r: R, radius: f32, bg: Option<Rgba>, border: Option<(f32, Rgba)>, dashed: bool, shadows: Vec<Shadow>) -> Prim {
     Prim::Box { rect: r, radii: [radius; 4], bg, border, dashed, shadows }
 }
 
@@ -265,7 +265,7 @@ pub fn txt(x: impl N, y: impl N, s: &str, o: O) -> Els {
             }
             variants.push(vec![glyphs(&l, x, y, 0, &o)]);
         }
-        return El { content: Content::Variants(variants), bbox, anim: a, origin_left: false, parent: None }.into();
+        return El { content: Content::Variants(variants), bbox, anim: a, origin_left: false, parent: None, track: None }.into();
     }
     let l = lay(s, st, flow());
     let bbox = R::new(x, y, l.w, l.h);
@@ -273,7 +273,7 @@ pub fn txt(x: impl N, y: impl N, s: &str, o: O) -> Els {
     // `<span data-anim="blink">`: nested element that blinks inside the parent's animation
     if let Some(g) = l.glyphs.iter().find(|g| g.tag == 1) {
         let blink = Anim { tin: g.tag_in, kind: AnimKind::Blink, dur: 0.6, out: None };
-        els += El { content: Content::Prims(vec![glyphs(&l, x, y, 1, &o)]), bbox, anim: Some(blink), origin_left: false, parent: Some(1) }.into();
+        els += El { content: Content::Prims(vec![glyphs(&l, x, y, 1, &o)]), bbox, anim: Some(blink), origin_left: false, parent: Some(1), track: None }.into();
     }
     els
 }
@@ -567,6 +567,7 @@ pub fn arrow_pts<P: N>(pts: &[[P; 2]], o: O) -> Els {
         anim: Some(Anim { tin, kind: AnimKind::Draw, dur: d, out: None }),
         origin_left: false,
         parent: None,
+        track: None,
     };
     let head_prims: Vec<Prim> = polyline(&[(x2, y2), p1, p2], true).map(|path| Prim::Fill { path, color }).into_iter().collect();
     let head = El::new(head_prims, R::default()).anim(Some(Anim { tin: tin + d * 0.85, kind: AnimKind::Fade, dur: 0.15, out: None }));
@@ -586,12 +587,13 @@ pub fn line_p<P: N>(pts: &[[P; 2]], o: O) -> Els {
         anim: Some(Anim { tin: o.tin.unwrap_or(0.0), kind: AnimKind::Draw, dur: o.dur.unwrap_or(0.6), out: None }),
         origin_left: false,
         parent: None,
+        track: None,
     }
     .into()
 }
 
 fn grow_el(prim: Prim, r: R, tin: f32, dur: f32) -> Els {
-    El { content: Content::Prims(vec![prim]), bbox: r, anim: Some(Anim { tin, kind: AnimKind::Grow, dur, out: None }), origin_left: true, parent: None }
+    El { content: Content::Prims(vec![prim]), bbox: r, anim: Some(Anim { tin, kind: AnimKind::Grow, dur, out: None }), origin_left: true, parent: None, track: None }
         .into()
 }
 
@@ -617,11 +619,14 @@ pub fn div(x: impl N, y: impl N, w: impl N, h: impl N, o: O) -> Els {
 
 /// Card with a macOS-style title bar (traffic lights + file name), like the Quadlet file scene.
 pub fn window_card(x: impl N, y: impl N, w: impl N, h: impl N, name: &str, o: O) -> Els {
-    let r = R::new(x.f(), y.f(), w.f(), h.f());
-    let mut prims = vec![boxp(r, 24.0, Some(rgba(10, 16, 32, 0.9)), Some((3.0, theme().line)), false, vec![shadow(0.0, 24.0, 70.0, 0.0, rgba(0, 0, 0, 0.55))])];
+    window_in(WindowColors::brand(), R::new(x.f(), y.f(), w.f(), h.f()), name, o)
+}
+
+pub fn window_in(c: WindowColors, r: R, name: &str, o: O) -> Els {
+    let mut prims = vec![boxp(r, 24.0, Some(c.bg), Some((3.0, c.line)), false, vec![shadow(0.0, 24.0, 70.0, 0.0, rgba(0, 0, 0, 0.55))])];
     let bar = R::new(r.x + 3.0, r.y + 3.0, r.w - 6.0, 62.0);
     if let Some(path) = rrect(bar, [21.0, 21.0, 0.0, 0.0]) {
-        prims.push(Prim::Fill { path, color: hex(0x121B33) });
+        prims.push(Prim::Fill { path, color: c.bar });
     }
     let cy = bar.y + 31.0;
     for (i, col) in [hex(0xFF5F57), hex(0xFEBC2E), hex(0x28C840)].into_iter().enumerate() {
@@ -629,7 +634,7 @@ pub fn window_card(x: impl N, y: impl N, w: impl N, h: impl N, name: &str, o: O)
             prims.push(Prim::Fill { path, color: col });
         }
     }
-    let l = lay(name, TStyle::new(Family::Mono, 700, 28.0, theme().gr), Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false });
+    let l = lay(name, TStyle::new(Family::Mono, 700, 28.0, c.title), Flow { width: None, avail: f32::INFINITY, nowrap: true, center: false });
     prims.push(plain(&l, bar.x + 24.0 + 3.0 * 16.0 + 2.0 * 12.0 + 12.0 + 22.0, cy - l.h / 2.0));
     El::new(prims, r).anim(o.a()).into()
 }

@@ -75,6 +75,7 @@ Defaults in brackets. All sizes in px.
 | `card` | `x y w h`, `color`[line] `bg` + anim | empty panel; put text on top with `text`. Warning card: `color: o, bg: "rgba(40,20,8,0.85)"`. |
 | `chip` | `x y h text`, `color`[g] `fill` `w` `size`[30] + anim | pill badge; `fill: true` = solid with dark text. |
 | `codebox` | `x y w h text`, `size`[48] `center` `color`[line border] + anim | terminal line, mono. Typical h 100–160. Text: `'<span class="g">$</span> podman ps'` (several spaces count as one; `&nbsp;` for more). |
+| `code` | `x y w`, `file` (path from the scene file) or `text`, `title`[file name] `lines`["5-20"] `lang` `theme`[tokyonight-night] `size`[as big as fits] `h` + anim; `type: [{ lines: "7-8", at, dur, by: letter \| line }]`; `mark: [{ lines: 7, at, until, color }]` | a real file in a code window, colored by itself. `type` types lines into the file (without `lines`: all of it; `by: line` for more than ~5 lines), `mark` lights lines up. `find: "text"` can replace `lines`. Line numbers are those of the file. Another theme for every window: `code_theme: dracula` at the top of the file. |
 | `keys` | `y keys: ["Ctrl", "B"]`, `x`[centered] `text` `color`[g] `size`[44] `in` `out` | keyboard keys in a panel (128 px high), for shortcuts over a recording: y 818 = bottom. The width comes from the text. One key per entry; `"Ctrl+Space"` is one key too. |
 | `icon` | `kind: check \| cross \| warn`, `x y`, `size`[48] + anim | check = green, cross/warn = orange. Usually `anim: pop`, size 64–72. |
 | `number` | `x y n`, `size`[84] `color`[g] + anim | numbered circle (lists, recap). |
@@ -83,7 +84,7 @@ Defaults in brackets. All sizes in px.
 | `strike` | `x y w color`, `in` `dur`[0.5] | 8 px line growing from the left (cross something out). |
 | `bar` | `x y w h color`, `in` `dur`[0.8] | rounded bar growing from the left (timelines, underlines). |
 | `box` | `x y w h`, `bg` `border:{width,color}` `radius` `dashed` `shadows:[{x,y,blur,spread,color}]` + anim | generic box: dividers (`h: 2, bg: line`), highlights, frames. |
-| `window` | `x y w h title` + anim | card with macOS title bar (file name). Put code lines on top with `text` (mono 42, wipe). |
+| `window` | `x y w h title` + anim | card with macOS title bar (file name). For code use `code`; put other text on top with `text` (mono 42, wipe). |
 | `spinner` | `x y`, `size`[120], `in` `out` | loading spinner (spins by default). |
 
 Scene-level `chapter: { n, title, sub }` makes a chapter card (3.5 s unless `dur` is set).

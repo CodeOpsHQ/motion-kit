@@ -11,6 +11,7 @@
 mod audio;
 mod background;
 mod cli;
+mod code;
 mod complete;
 mod elements;
 mod fonts;
@@ -25,6 +26,7 @@ mod output;
 mod paint;
 mod scene;
 mod scenefile;
+mod syntax;
 mod text;
 mod theme;
 #[cfg(x264)]
@@ -318,11 +320,12 @@ fn run() -> Result<()> {
             Ok(())
         }
         Cmd::Check { file } => {
-            let l = scenefile::load(&file)?;
-            for w in &l.warnings {
+            // small letters are a little narrower at 1080p than in 4K (whole pixels): look at both
+            let (l, warnings) = check(&file)?;
+            for w in &warnings {
                 println!("warning: {w}");
             }
-            let found = match l.warnings.len() {
+            let found = match warnings.len() {
                 0 => String::new(),
                 1 => ", 1 warning".into(),
                 n => format!(", {n} warnings"),
@@ -351,6 +354,18 @@ fn run() -> Result<()> {
         Cmd::Frame(a) => frame::run(a),
         Cmd::Watch(a) => watch(a),
     }
+}
+
+/// Loads the file for 4K and for 1080p. The warnings are those for 4K, and those that only 1080p has.
+fn check(file: &Path) -> Result<(scenefile::Loaded, Vec<String>)> {
+    text::set_scale(2.0);
+    let mut warnings = scenefile::load(file)?.warnings;
+    text::set_scale(1.0);
+    let l = scenefile::load(file)?;
+    let element = |w: &str| w.split("): ").next().unwrap_or(w).to_string();
+    let known: Vec<String> = warnings.iter().map(|w| element(w)).collect();
+    warnings.extend(l.warnings.iter().filter(|w| !known.contains(&element(w))).cloned());
+    Ok((l, warnings))
 }
 
 /// A loaded scene file, the selected scenes and a background at the output scale.
@@ -428,18 +443,24 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 
 fn watch(a: WatchArgs) -> Result<()> {
     println!("watching {} -> {}/ (Ctrl+C to stop)", a.file.display(), a.out.display());
-    let mut last: Option<SystemTime> = None;
+    let mut files = vec![a.file.clone()]; // the scene file and the files its `code` elements show
+    let mut last: Vec<Option<SystemTime>> = vec![];
     loop {
-        let now = mtime(&a.file);
-        if now.is_some() && now != last {
-            last = now;
+        let now: Vec<Option<SystemTime>> = files.iter().map(|f| mtime(f)).collect();
+        if now[0].is_some() && now != last {
+            let known = files.clone();
             // editors often write in two steps; give the save a moment to finish
             std::thread::sleep(Duration::from_millis(60));
             let t0 = Instant::now();
-            match Job::load(&a.file, &a.scenes, a.size.get(1), false).and_then(|job| job.stills(&a.out, a.at, false).map(|_| job.sel.len())) {
-                Ok(n) => println!("[{}] rendered {n} preview(s) in {:.2} s", clock(), t0.elapsed().as_secs_f32()),
+            match Job::load(&a.file, &a.scenes, a.size.get(1), false).and_then(|job| job.stills(&a.out, a.at, false).map(|_| (job.sel.len(), job.loaded.files))) {
+                Ok((n, shown)) => {
+                    println!("[{}] rendered {n} preview(s) in {:.2} s", clock(), t0.elapsed().as_secs_f32());
+                    files.truncate(1);
+                    files.extend(shown);
+                }
                 Err(e) => eprintln!("[{}] error: {e:#}", clock()),
             }
+            last = files.iter().map(|f| known.iter().zip(&now).find(|k| k.0 == f).map_or_else(|| mtime(f), |k| *k.1)).collect();
         }
         std::thread::sleep(Duration::from_millis(250));
     }
@@ -474,7 +495,7 @@ mod tests {
             assert!(h.contains("EXAMPLE"), "`motion help {}` has no examples", sub.get_name());
         }
         crate::elements::print(None).unwrap();
-        for name in ["text", "label", "node", "arrow", "codebox", "keys", "box", "spinner"] {
+        for name in ["text", "label", "node", "arrow", "codebox", "code", "keys", "box", "spinner"] {
             crate::elements::print(Some(name)).unwrap();
         }
         assert!(crate::elements::print(Some("nod")).is_err());

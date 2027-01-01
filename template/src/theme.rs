@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Brand palette (see BRAND.md) and canvas size, set per scene file at run time.
 //! The defaults are the CodeOps HQ colors and 1920x1080.
-use crate::paint::{Rgba, hex};
+use crate::paint::{Rgba, hex, rgba};
 use std::sync::RwLock;
 
 /// The palette scene files can refer to by name (and that the helpers use for their defaults).
@@ -82,6 +82,26 @@ impl Theme {
         }
         v.push(("black".into(), hex(0x000000)));
         v
+    }
+}
+
+/// The colors of a code window.
+#[derive(Clone, Copy, Debug)]
+pub struct WindowColors {
+    pub bg: Rgba,
+    pub bar: Rgba,
+    pub line: Rgba,
+    pub title: Rgba,
+}
+
+impl WindowColors {
+    pub fn brand() -> WindowColors {
+        WindowColors { bg: rgba(10, 16, 32, 0.9), bar: hex(0x121B33), line: theme().line, title: theme().gr }
+    }
+
+    /// Made from the background and the text color of a syntax theme, dark or light.
+    pub fn from(bg: Rgba, text: Rgba) -> WindowColors {
+        WindowColors { bg, bar: bg.mix(hex(0), 0.14), line: bg.mix(text, 0.2), title: bg.mix(text, 0.7) }
     }
 }
 

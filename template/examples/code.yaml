@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../scene.schema.json
+# A real file in a code window: typed in three ways, and lines that light up.
+#   motion render examples/code.yaml out
+scenes:
+  # new lines are typed into a file that is already there; the lines below move down
+  - name: 01_add-lines
+    dur: 9
+    elements:
+      - label: "01 · ADD A PORT"
+      - code:
+          x: 360
+          y: 130
+          w: 1200
+          file: files/web.container
+          in: 0.2
+          type: [{ lines: "6-7", at: 1.5 }]
+          mark: [{ find: PublishPort, at: 5 }]
+
+  # a long file: line after line. Each mark ends when the next one starts
+  - name: 02_whole-file
+    dur: 9
+    elements:
+      - code:
+          x: 360
+          y: 130
+          w: 1200
+          file: files/web.container
+          title: ~/.config/containers/systemd/web.container
+          in: 0.1
+          type: [{ at: 0.6, by: line }]
+          mark: [{ find: "Image=", at: 3 }, { lines: "9-10", at: 5, until: 7 }]
+
+  # a few letters, without a file, in another color theme; the typing takes exactly 2 seconds
+  - name: 03_short
+    dur: 4
+    elements:
+      - code: { x: 460, y: 380, w: 1000, title: ~/.zshrc, lang: sh, theme: catppuccin-mocha, text: 'alias ll="eza -l --icons"', in: 0.1, type: [{ at: 0.6, dur: 2 }] }

@@ -655,6 +655,7 @@ Elements (write them as `- name: { fields }` in a scene's `elements:` list):
   card      Empty rounded panel with a shadow (put text on top with separate elements)
   chip      Pill badge
   codebox   One-line terminal / code box (JetBrains Mono 700)
+  code      A code window with the lines of a real file, in color
   keys      Keyboard keys in a panel, with an optional text after them: `[Ctrl] [B]  my prefix`
   icon      Check / cross / warning icon, `size` px square (top-left at x, y)
   number    Numbered circle

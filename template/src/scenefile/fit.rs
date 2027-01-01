@@ -4,7 +4,7 @@
 //! The elements are already built here, so this measures the real outlines of the letters.
 use super::model::Element;
 use crate::paint::R;
-use crate::scene::{Content, El, Prim};
+use crate::scene::{Content, El, Prim, Track};
 
 /// One element of a scene with what it was built into.
 pub struct Placed<'a> {
@@ -19,7 +19,7 @@ const TOL: f32 = 1.0;
 const NEAR: f32 = 4.0;
 
 /// Warnings for one scene, e.g. `scene "intro", element 3 (text "podman ps"): 40 px too wide for the picture`.
-pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32)) -> Vec<String> {
+pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32), dur: f32) -> Vec<String> {
     let picture = R::new(0.0, 0.0, canvas.0, canvas.1);
     let mut out = vec![];
     // a chapter title that wraps lands on the green bar under it
@@ -35,8 +35,13 @@ pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32))
             .or_else(|| in_box(text, own_box(p)?, "its box"))
             .or_else(|| over(text, given_width(p, text)?, "of its width `w`"))
             .or_else(|| in_box(text, box_behind(p, text, &placed[..i])?, "the box behind it"));
+        let whose = format!("scene {scene:?}, element {} ({}{})", i + 1, p.el.kind(), said(p.el));
         if let Some(what) = problem {
-            out.push(format!("scene {scene:?}, element {} ({}{}): the text {what}", i + 1, p.el.kind(), said(p.el)));
+            out.push(format!("{whose}: {} {what}", line(p, text).map_or("the text".into(), |n| format!("line {n}"))));
+        }
+        let end = p.els.iter().filter_map(|e| e.track.as_ref()).map(Track::end).fold(0.0, f32::max);
+        if end > dur + 0.05 {
+            out.push(format!("{whose}: the typing or a mark ends at {end:.1} s, after the end of the scene ({dur:.1} s)"));
         }
     }
     out
@@ -76,15 +81,20 @@ fn ink(els: &[El]) -> Option<R> {
     b
 }
 
-/// An element whose box is as wide as its text: the whole box has to fit in the picture.
+/// The line of `code` that reaches the furthest to the right.
+fn line(p: &Placed, text: R) -> Option<usize> {
+    p.els.iter().filter(|e| e.track.as_ref().is_some_and(|t| t.line > 0) && ink(std::slice::from_ref(e)).is_some_and(|r| r.right() >= text.right() - 0.5)).find_map(|e| e.track.as_ref().map(|t| t.line))
+}
+
+/// An element whose box is as big as its text: the whole box has to fit in the picture.
 fn own_width(p: &Placed) -> Option<R> {
-    let auto = matches!(p.el, Element::Keys(_)) || matches!(p.el, Element::Chip(c) if c.w.is_none());
+    let auto = matches!(p.el, Element::Keys(_) | Element::Code(_)) || matches!(p.el, Element::Chip(c) if c.w.is_none());
     auto.then(|| p.els[0].bbox)
 }
 
 /// The element's own box.
 fn own_box(p: &Placed) -> Option<R> {
-    let own = matches!(p.el, Element::Node(_) | Element::Codebox(_) | Element::Window(_) | Element::Number(_) | Element::Chip(_));
+    let own = matches!(p.el, Element::Node(_) | Element::Codebox(_) | Element::Code(_) | Element::Window(_) | Element::Number(_) | Element::Chip(_));
     own.then(|| inside(p.els))
 }
 
@@ -133,6 +143,7 @@ fn said(el: &Element) -> String {
         Element::Node(e) => &e.title,
         Element::Chip(e) => &e.text,
         Element::Codebox(e) => &e.text,
+        Element::Code(e) => e.file.as_ref().or(e.title.as_ref()).or(e.text.as_ref()).unwrap(),
         Element::Window(e) => &e.title,
         Element::Keys(e) => &e.keys.join(" "),
         _ => return String::new(),
@@ -169,6 +180,9 @@ mod tests {
         one(&[&format!("codebox: {{ x: 100, y: 100, w: 600, h: 100, text: {LONG} }}")], &["(codebox", "out of its box on the right"]);
         one(&["node: { x: 100, y: 100, w: 200, h: 120, title: averyveryverylongname }"], &["(node", "its box"]);
         one(&[&format!("node: {{ x: 100, y: 100, w: 400, h: 120, title: short, sub: {LONG} {LONG} }}")], &["(node", "its box at the"]);
+        one(&[&format!("code: {{ x: 100, y: 100, w: 600, size: 30, title: t, text: 'a = 1\n\n\n      b = {LONG}' }}")], &["(code \"t\"): line 3 runs", "its box on the right"]);
+        one(&["code: { x: 100, y: 900, w: 600, size: 40, title: t, text: 'a\n\n\n      b\n\n\n      c' }"], &["(code", "the picture at the bottom"]);
+        one(&["code: { x: 100, y: 100, w: 600, title: t, text: some letters, type: [{ at: 2.8 }] }"], &["the typing or a mark ends at 3.2 s, after the end of the scene (3.0 s)"]);
         one(&["window: { x: 100, y: 100, w: 300, h: 200, title: a_long_file_name.container }"], &["(window", "its box on the right"]);
         one(&["chip: { x: 1750, y: 100, h: 60, text: too wide }"], &["(chip", "the picture on the right"]);
         one(&["chip: { x: 1700, y: 100, h: 60, text: too far right }"], &["(chip", "its box at the"]); // it wraps
@@ -205,7 +219,7 @@ mod tests {
     #[test]
     fn our_own_files_have_no_warnings() {
         crate::fonts::init().unwrap();
-        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml"] {
+        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml", "examples/code.yaml"] {
             assert_eq!(crate::scenefile::load(Path::new(f)).unwrap().warnings, [""; 0], "{f}");
         }
     }

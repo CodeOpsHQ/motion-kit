@@ -1,0 +1,13 @@
+[Unit]
+Description=Web server (rootless)
+
+[Container]
+Image=docker.io/library/nginx:alpine
+PublishPort=8080:80
+Volume=web.volume:/usr/share/nginx/html
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

@@ -40,6 +40,12 @@ Third-party parts that are NOT covered by the MIT license above:
 - template/fonts/ (Inter, JetBrains Mono, Liberation Sans): SIL Open Font
   License 1.1. See the OFL-*.txt files in that directory.
 
+- The syntax colors of the `code` element: the language rules and themes of the
+  `bat` project, through the `two-face` Rust crate (MIT, Apache-2.0 and BSD; all
+  texts in template/licenses/syntaxes-and-themes.md), and
+  template/assets/syntax/tokyonight_night.tmTheme from folke/tokyonight.nvim
+  (Apache-2.0, changed; see template/licenses/tokyonight-Apache-2.0.txt).
+
 - Rust crates compiled into `motion` (listed in template/Cargo.lock), each
   under its own permissive license (MIT, Apache-2.0, BSD or Zlib), among them
   claxon (FLAC decoding, Apache-2.0), fast_image_resize (MIT or Apache-2.0)

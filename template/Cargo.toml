@@ -30,6 +30,9 @@ toml = { version = "1", features = ["preserve_order"] }
 ron = "0.12"
 indexmap = { version = "2", features = ["serde"] }
 schemars = { version = "1", features = ["indexmap2"] }
+# syntax colors for the `code` element: the engine, languages and themes of `bat`
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy", "plist-load", "yaml-load"] }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 openh264 = { version = "0.9", optional = true, default-features = false, features = ["source"] }
 
 [features]

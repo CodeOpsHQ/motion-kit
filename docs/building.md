@@ -95,7 +95,8 @@ named `motion-<version>-<target>`:
 | `aarch64-pc-windows-gnullvm` | Windows 11 on ARM | `.zip`; no DLLs needed |
 
 Each archive contains a folder with the `motion` binary (`motion.exe` on Windows), a short README,
-`LICENSE` (MIT), the x264 (GPL) and OpenH264 (BSD) licenses, and the font licenses (OFL). The fonts
+`LICENSE` (MIT), the x264 (GPL) and OpenH264 (BSD) licenses, those of the syntax colors, and the font
+licenses (OFL). The fonts
 and both encoders are built into the binary. `SHA256SUMS` lists the checksum of every archive.
 
 By hand on Linux or macOS:

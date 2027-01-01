@@ -169,6 +169,55 @@ pub enum Content {
     Line { pts: Vec<(f32, f32)>, color: Rgba, width: f32 },
 }
 
+/// What happens to a part of an element after it has appeared, besides its entrance animation: the
+/// lines and the cursor of `code` are typed, move and fade with these.
+#[derive(Clone, Debug, Default)]
+pub struct Track {
+    /// The line in the file, for the messages of `motion check` (0 = not a line).
+    pub line: usize,
+    /// Opacity: (at, seconds, new opacity), in order of time. 1 before the first.
+    pub fade: Vec<(f32, f32, f32)>,
+    /// Room for new lines above: (at, seconds, height). Starts that much higher and moves down.
+    pub room: Vec<(f32, f32, f32)>,
+    /// Typing: (at, right edge of what is visible from then on). Nothing is visible before the first.
+    pub typed: Vec<(f32, f32)>,
+    /// Jumps: (at, x, y) from the place where it was drawn (the cursor).
+    pub path: Vec<(f32, f32, f32)>,
+}
+
+impl Track {
+    /// When the last change is done.
+    pub fn end(&self) -> f32 {
+        let typed = self.typed.last().map_or(0.0, |k| k.0);
+        self.fade.iter().chain(&self.room).map(|k| k.0 + k.1).fold(typed, f32::max)
+    }
+
+    fn apply(&self, st: &mut St, b: R, t: f32, s: f32) {
+        let mut op = 1.0;
+        for (at, dur, to) in &self.fade {
+            if t >= *at {
+                op += (to - op) * ease_out((t - at) / dur);
+            }
+        }
+        st.op *= op;
+        let (mut dx, mut dy) = (0.0, self.room.iter().map(|(at, dur, h)| h * (ease_out((t - at) / dur) - 1.0)).sum::<f32>());
+        if let Some((_, x, y)) = self.path[..self.path.partition_point(|k| k.0 <= t)].last().or(self.path.first()) {
+            dx += x;
+            dy += y;
+        }
+        st.off = ((dx * s).round() as i32, (dy * s).round() as i32);
+        match self.typed.partition_point(|k| k.0 <= t) {
+            n if n == self.typed.len() => {}
+            0 => st.op = 0.0,
+            n => {
+                let left = b.x - 20.0;
+                let seen = R::new(left, b.y - 20.0, self.typed[n - 1].1 - left, b.h + 40.0);
+                st.clip = Some(st.clip.map_or(seen, |c| c.cut(seen)));
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct El {
     pub content: Content,
@@ -179,11 +228,12 @@ pub struct El {
     pub origin_left: bool,
     /// Nested element: also apply the animation of the element this many places earlier.
     pub parent: Option<usize>,
+    pub track: Option<Track>,
 }
 
 impl El {
     pub fn new(prims: Vec<Prim>, bbox: R) -> El {
-        El { content: Content::Prims(prims), bbox, anim: None, origin_left: false, parent: None }
+        El { content: Content::Prims(prims), bbox, anim: None, origin_left: false, parent: None, track: None }
     }
     pub fn anim(mut self, a: Option<Anim>) -> El {
         self.anim = a;
@@ -243,6 +293,7 @@ struct BEl {
     anim: Option<Anim>,
     origin_left: bool,
     parent: Option<usize>,
+    track: Option<Track>,
 }
 
 /// A scene with all sprites rendered at a given scale (1 = 1080p, 2 = 4K).
@@ -271,6 +322,8 @@ struct St {
     tf: Transform,
     clip: Option<R>,
     draw_p: f32,
+    /// Moved by this many whole pixels (so text stays as sharp as at rest).
+    off: (i32, i32),
 }
 
 const fn clamp01(p: f32) -> f32 {
@@ -293,7 +346,7 @@ fn ease_back(p: f32) -> f32 {
 
 /// Direct port of `render(t)` in engine.html, for one element.
 fn state(e: &BEl, t: f32, s: f32) -> St {
-    let mut st = St { op: 1.0, tf: Transform::identity(), clip: None, draw_p: 1.0 };
+    let mut st = St { op: 1.0, tf: Transform::identity(), clip: None, draw_p: 1.0, off: (0, 0) };
     let Some(a) = e.anim else { return st };
     let raw = (t - a.tin) / a.dur;
     let out = a.out.map_or(1.0, |o| 1.0 - ease_out((t - o) / 0.35));
@@ -356,6 +409,7 @@ impl Built {
                 anim: e.anim,
                 origin_left: e.origin_left,
                 parent: e.parent.map(|k| i - k),
+                track: e.track.clone(),
             })
             .collect();
         Built { els, s }
@@ -367,10 +421,17 @@ impl Built {
         let mut states: Vec<St> = Vec::with_capacity(self.els.len());
         for e in &self.els {
             let mut st = state(e, t, s);
+            if let Some(track) = &e.track {
+                track.apply(&mut st, e.bbox, t, s);
+            }
             if let Some(p) = e.parent {
                 let ps = states[p];
                 st.op *= ps.op;
                 st.tf = ps.tf.pre_concat(st.tf);
+                if let (Some(c), Some(_)) = (ps.clip, &e.track) {
+                    let c = c.offset(-st.off.0 as f32 / s, -st.off.1 as f32 / s);
+                    st.clip = Some(st.clip.map_or(c, |own| own.cut(c)));
+                }
             }
             states.push(st);
             if st.op <= 0.001 || st.draw_p <= 0.0 {
@@ -405,14 +466,15 @@ fn draw_sprite(frame: &mut Pixmap, sp: &Sprite, st: &St, s: f32) {
             return;
         }
     }
+    let (ox, oy) = (sp.ox + st.off.0, sp.oy + st.off.1);
     if st.tf.is_identity() {
         // at rest: integer offset, fast path
-        let clip = st.clip.map(|_| (sp.ox + l.round() as i32, sp.oy + t.round() as i32, sp.ox + r.round() as i32, sp.oy + b.round() as i32));
-        blend_at(frame, &sp.pix, sp.ox, sp.oy, st.op, clip);
+        let clip = st.clip.map(|_| (ox + l.round() as i32, oy + t.round() as i32, ox + r.round() as i32, oy + b.round() as i32));
+        blend_at(frame, &sp.pix, ox, oy, st.op, clip);
         return;
     }
     let Some(rect) = Rect::from_ltrb(l, t, r, b) else { return };
-    let m = st.tf.pre_translate(sp.ox as f32, sp.oy as f32);
+    let m = st.tf.pre_translate(ox as f32, oy as f32);
     let paint = Paint {
         shader: Pattern::new(sp.pix.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, st.op.min(1.0), Transform::identity()),
         anti_alias: true,

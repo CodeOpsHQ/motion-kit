@@ -28,6 +28,11 @@ impl Rgba {
     pub const fn alpha(self, a: f32) -> Rgba {
         Rgba { a, ..self }
     }
+    /// Between two colors: `p` of the other one.
+    pub fn mix(self, other: Rgba, p: f32) -> Rgba {
+        let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * p).round() as u8;
+        Rgba { r: m(self.r, other.r), g: m(self.g, other.g), b: m(self.b, other.b), a: self.a }
+    }
     pub fn sk(self) -> Color {
         Color::from_rgba(self.r as f32 / 255.0, self.g as f32 / 255.0, self.b as f32 / 255.0, self.a.clamp(0.0, 1.0))
             .unwrap_or(Color::TRANSPARENT)
@@ -70,6 +75,11 @@ impl R {
         let x = self.x.min(o.x);
         let y = self.y.min(o.y);
         R { x, y, w: self.right().max(o.right()) - x, h: self.bottom().max(o.bottom()) - y }
+    }
+    /// The part that is also in `o` (empty when they don't touch).
+    pub fn cut(self, o: R) -> R {
+        let (x, y) = (self.x.max(o.x), self.y.max(o.y));
+        R { x, y, w: (self.right().min(o.right()) - x).max(0.0), h: (self.bottom().min(o.bottom()) - y).max(0.0) }
     }
     pub fn from_sk(r: Rect) -> R {
         R { x: r.left(), y: r.top(), w: r.width(), h: r.height() }

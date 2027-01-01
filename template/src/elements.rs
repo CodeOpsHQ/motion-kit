@@ -112,6 +112,7 @@ fn type_name(v: &Value) -> String {
             "Num" => "number".into(),
             "AnimName" => "anim".into(),
             "IconKind" => "kind".into(),
+            "CodeTheme" => "theme".into(),
             other => other.to_lowercase().trim_end_matches("def").to_string(),
         };
     }

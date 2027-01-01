@@ -22,6 +22,17 @@
         }
       ]
     },
+    "code_theme": {
+      "description": "Color theme for every `code` of this file (default tokyonight-night), e.g. `code_theme: dracula`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CodeTheme"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "colors": {
       "description": "Palette: override built-in names (g o w gr b line bg) or add your own, e.g. `purple: \"#A06BFF\"`.",
       "type": "object",
@@ -639,6 +650,190 @@
         "text"
       ]
     },
+    "Code": {
+      "description": "A code window with the lines of a real file, in color. Lines can be typed (`type`) and light up\n(`mark`). Line numbers are always those of the file.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "description": "The file to show. Its path starts at the folder of the scene file.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "h": {
+          "description": "Window height in px (default: as high as the lines need).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lang": {
+          "description": "Language for the colors, as a name or a file ending: `rust`, `sh`, `yaml`, `conf` … (default: from the file name).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "lines": {
+          "description": "Show only these lines, e.g. `\"5-20\"`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lines"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mark": {
+          "description": "Lines that light up, e.g. `[{ lines: 7, at: 5 }]` or `[{ find: \"PublishPort\", at: 5 }]`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MarkDef"
+          }
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Letter size in px (default: as big as fits, 18 to 40).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "The code itself, instead of `file`. Plain text, no markup.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "theme": {
+          "description": "Color theme of the window (default: the file's `code_theme`, or tokyonight-night). Dark: tokyonight-night,\ncatppuccin-mocha, catppuccin-macchiato, catppuccin-frappe, dracula, gruvbox-dark, nord, one-dark, monokai,\nsolarized-dark. Light: catppuccin-latte, gruvbox-light, one-light, solarized-light, github-light.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeTheme"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "description": "Text in the title bar (default: the file name).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "type": {
+          "description": "Lines that are typed, e.g. `[{ lines: \"7-8\", at: 3.2 }]`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TypeDef"
+          }
+        },
+        "w": {
+          "$ref": "#/$defs/Num"
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w"
+      ]
+    },
+    "CodeTheme": {
+      "description": "Color theme for `code`.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "catppuccin-mocha",
+            "catppuccin-macchiato",
+            "catppuccin-frappe",
+            "catppuccin-latte",
+            "dracula",
+            "gruvbox-dark",
+            "gruvbox-light",
+            "nord",
+            "one-dark",
+            "one-light",
+            "monokai",
+            "solarized-dark",
+            "solarized-light",
+            "github-light"
+          ]
+        },
+        {
+          "description": "The default.",
+          "type": "string",
+          "const": "tokyonight-night"
+        }
+      ]
+    },
     "Codebox": {
       "description": "One-line terminal / code box (JetBrains Mono 700). Each top-level `<span>` is centered vertically on its own.",
       "type": "object",
@@ -826,6 +1021,18 @@
           "additionalProperties": false,
           "required": [
             "codebox"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/Code"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code"
           ]
         },
         {
@@ -1295,6 +1502,70 @@
       "additionalProperties": false,
       "required": [
         "points"
+      ]
+    },
+    "Lines": {
+      "description": "Lines of the file: a number (7), a range (\"7-9\") or several (\"3, 7-9\"). The first line is 1.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "MarkDef": {
+      "description": "Lines of `code` that light up, while the others get darker.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Time in seconds when the lines light up.",
+          "$ref": "#/$defs/Num"
+        },
+        "color": {
+          "description": "Color (default green `g`; `o` for a warning).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "find": {
+          "description": "Instead of `lines`: the line with this text in it. Still right when the file gets new lines.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "lines": {
+          "description": "Which lines of the file.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lines"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "until": {
+          "description": "Time in seconds when it ends (default: when the next mark starts, or never).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "at"
       ]
     },
     "Node": {
@@ -2040,6 +2311,76 @@
         {
           "$ref": "#/$defs/GlowBgDef"
         }
+      ]
+    },
+    "TypeBy": {
+      "description": "How the lines are typed.",
+      "oneOf": [
+        {
+          "description": "Letter by letter with a cursor (default).",
+          "type": "string",
+          "const": "letter"
+        },
+        {
+          "description": "Line after line, quickly: for long files.",
+          "type": "string",
+          "const": "line"
+        }
+      ]
+    },
+    "TypeDef": {
+      "description": "Lines of `code` that are typed while the scene runs. The lines below move down to make room.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Time in seconds when the typing starts.",
+          "$ref": "#/$defs/Num"
+        },
+        "by": {
+          "description": "`letter` (default) or `line`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dur": {
+          "description": "How many seconds the typing takes (default: 25 letters per second).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "find": {
+          "description": "Instead of `lines`: the line with this text in it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "lines": {
+          "description": "Which lines of the file. Omit `lines` and `find` to type everything.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lines"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "at"
       ]
     },
     "Window": {
