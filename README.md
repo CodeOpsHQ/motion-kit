@@ -44,8 +44,8 @@ one fast native program, with no browser, no Node and no video editor templates.
 
 - **Scene files in YAML, TOML or RON.** One file per video and one clip per scene. Variables and
   math in any number (`x: "$x0 + $w / 2"`).
-- **16 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
-  code boxes, code windows, chips, icons, numbered circles, bars, spinners, chapter cards and more.
+- **17 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
+  code boxes, code windows, keyboard keys, chips, icons, numbered circles, bars, spinners, chapter cards and more.
 - **Pixel-matched to the original Chrome-based renders,** so new clips sit seamlessly next to old
   ones.
 - **Every output you need:** H.264 MP4, transparent ProRes 4444 `.mov` and VP9 `.webm` overlays, PNG
@@ -86,7 +86,7 @@ install it for your user, with tab completion for bash, zsh, fish and PowerShell
 rights are needed. Then:
 
 ```bash
-motion --version        # motion 0.2.1 (built-in encoders: x264, openh264)
+motion --version        # motion 0.3.0 (built-in encoders: x264, openh264)
 ```
 
 Options: pin a version, choose the folder, or remove motion again:
@@ -165,7 +165,7 @@ motion watch hello.yaml --at 6         # re-renders preview/hello.png on every s
 | `motion intro [length] [out]` | The channel intro with sound (`--sound`, `--query`, `--tagline`, `--logo`, `--no-ending`) |
 | `motion frame <in> <out> [start] [dur]` | A screen recording in the branded frame (`--decoder`, `--label`, `--mask`) |
 | `motion list <file>` | Scenes and their lengths |
-| `motion check <file>` | Validate without rendering |
+| `motion check <file>` | Validate without rendering; warns about text that is too long for its place |
 | `motion elements [name]` | Element reference in the terminal |
 | `motion schema` | JSON Schema for editor autocomplete |
 | `motion completions <shell>` | Tab completion for bash, zsh, fish or PowerShell ([setup](docs/building.md#shell-completions)) |
