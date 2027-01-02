@@ -451,7 +451,7 @@
           "type": "string"
         },
         "size": {
-          "description": "Font size in px (default 38).",
+          "description": "Font size in px (default 40).",
           "anyOf": [
             {
               "$ref": "#/$defs/Num"

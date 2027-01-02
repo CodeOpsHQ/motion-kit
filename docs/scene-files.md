@@ -268,7 +268,7 @@ The file is a list of the words with their times in seconds (JSON):
 - **The groups** make themselves: three words, or fewer when they are long. A comma or the end of a
   sentence starts a new group, and the last word of a sentence doesn't stand alone when there is space.
   Without a next group, a group stays 0.7 s longer.
-- **The size** is 38 px by default, which is smaller than a title. A group that is wider than `w` gets a
+- **The size** is 40 px by default, which is smaller than a title. A group that is wider than `w` gets a
   second line under the first.
 - **A command** that is one entry (`"podman ps,"`) lights up as a whole and is never split.
 - **The dark edge** around the letters keeps them readable on every video. It has the color `bg`, the
@@ -321,10 +321,11 @@ Example: [template/examples/keys.yaml](../template/examples/keys.yaml).
 
 - Times are seconds from the start of the scene.
 - `in: 2.4` makes an element appear 2.4 s into the clip, with its entrance animation. Without `in`,
-  the element is visible from the first frame.
+  the element is visible from the first frame (and has no entrance animation).
 - `anim`: `up` (default: fade in while sliding up), `left`, `pop`, `fade`, `wipe` (typing reveal,
   good for code), `spin`.
-- `dur`: animation length (default 0.6 s). `out`: fade the element out at that time.
+- `dur`: animation length (default 0.6 s). `out`: fade the element out at that time
+  (0.35 s), with or without `in`.
 - Arrows and lines draw themselves from `in` over `dur`.
 - Match `in` to the narration, leave 0.3–1.5 s between reveals, and end the scene 1–2 s after the
   last one.

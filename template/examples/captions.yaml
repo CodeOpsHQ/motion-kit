@@ -4,7 +4,7 @@
 # The words and their times are in files/words.json.
 size: 1080x1920
 scenes:
-  # letters of 38 px: smaller than the title, so the title stays the first thing you read
+  # letters of 40 px: smaller than the title, so the title stays the first thing you read
   - name: 01_normal
     dur: 6.5
     elements:

@@ -212,7 +212,13 @@ impl O {
     }
 
     fn anim_with(&self, default: AnimKind, dur: f32) -> Option<Anim> {
-        self.tin.map(|t| Anim { tin: t, kind: self.anim.unwrap_or(default), dur: self.dur.unwrap_or(dur), out: self.out })
+        let (kind, dur) = (self.anim.unwrap_or(default), self.dur.unwrap_or(dur));
+        match self.tin {
+            Some(tin) => Some(Anim { tin, kind, dur, out: self.out }),
+            // no entrance, but a spinner still turns and `out` still ends the element
+            None if kind == AnimKind::Spin => Some(Anim { tin: Anim::BEFORE, kind, dur, out: self.out }),
+            None => self.out.map(Anim::leaving),
+        }
     }
     fn a(&self) -> Option<Anim> {
         self.anim_with(AnimKind::Up, 0.6)
@@ -458,7 +464,7 @@ pub fn keys(y: impl N, names: &[String], text: &str, color: Rgba, o: O) -> Els {
     let keys_w: f32 = caps.iter().map(|c| c.0).sum::<f32>() + gap * (caps.len().max(1) - 1) as f32;
     let total = pad + keys_w + tail.as_ref().map_or(pad, |l| (30.0 * k).round() * 2.0 + l.w.ceil());
     let x = o.x.unwrap_or(((canvas().0 - total) / 2.0).round());
-    let step = |after: f32, kind, dur| o.tin.map(|t| Anim { tin: t + after, kind, dur, out: o.out });
+    let step = |after: f32, kind, dur| o.tin.map(|t| Anim { tin: t + after, kind, dur, out: o.out }).or(o.out.map(Anim::leaving));
 
     let panel = R::new(x, y, total, panel_h);
     let mut els: Els = El::new(vec![boxp(panel, 24.0 * k, Some(hex(0x080C18)), Some((line, color)), false, vec![])], panel).anim(step(0.0, AnimKind::Pop, 0.3)).into();
@@ -692,6 +698,59 @@ pub fn spinner(x: impl N, y: impl N, s: impl N, o: O) -> Els {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The picture of the elements of a scene file (YAML, one line) at `t`.
+    fn picture(els: &str, t: f32) -> Vec<u8> {
+        crate::fonts::init().unwrap();
+        let src = format!("scenes: [{{ name: s, dur: 9, elements: [{els}] }}]");
+        let dir = std::env::temp_dir().join(format!("motion-out-{}-{:?}", std::process::id(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("p.svg"), r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#f00"/></svg>"##).unwrap();
+        std::fs::write(dir.join("t.yaml"), src).unwrap();
+        let els = crate::scenefile::load(&dir.join("t.yaml")).unwrap().scenes.remove(0).els;
+        std::fs::remove_dir_all(&dir).unwrap();
+        let mut frame = tiny_skia::Pixmap::new(1920, 1080).unwrap();
+        crate::scene::Built::new(&els, 1.0).unwrap().render(&mut frame, t);
+        frame.data().to_vec()
+    }
+
+    #[test]
+    fn out_works_without_in() {
+        let empty = picture("", 0.0);
+        for (name, fields) in [
+            ("text", "x: 100, y: 100, text: Hello"),
+            ("text", "x: 100, y: 100, text: Hello, anim: wipe"),
+            ("node", "x: 100, y: 100, w: 400, h: 200, title: Hello"),
+            ("card", "x: 100, y: 100, w: 400, h: 200"),
+            ("chip", "x: 100, y: 100, h: 60, text: Hello"),
+            ("codebox", "x: 100, y: 100, w: 600, h: 90, text: ls"),
+            ("code", "x: 100, y: 100, w: 900, title: t, lang: sh, text: ls, mark: [{ lines: 1, at: 0 }]"),
+            ("keys", "y: 100, keys: [Ctrl, B], text: Hello"),
+            ("icon", "x: 100, y: 100, kind: check"),
+            ("box", "x: 100, y: 100, w: 400, h: 200, bg: g"),
+            ("window", "x: 100, y: 100, w: 400, h: 200, title: Hello"),
+            ("image", "x: 100, y: 100, w: 400, file: p.svg"),
+        ] {
+            let (always, ends) = (format!("{{ {name}: {{ {fields} }} }}"), format!("{{ {name}: {{ {fields}, out: 2 }} }}"));
+            assert!(picture(&always, 0.0) != empty, "{name}");
+            for t in [0.0, 1.0, 2.0] {
+                assert!(picture(&ends, t) == picture(&always, t), "{name} is there at {t} s");
+            }
+            let going = picture(&ends, 2.1);
+            assert!(going != empty && going != picture(&always, 2.1), "{name} fades");
+            assert!(picture(&ends, 2.36) == empty, "{name} is gone");
+        }
+    }
+
+    #[test]
+    fn a_spinner_turns_without_in() {
+        let (empty, spinner) = (picture("", 0.0), "{ spinner: { x: 100, y: 100 } }");
+        assert!(picture(spinner, 0.0) != empty && picture(spinner, 0.0) != picture(spinner, 0.2));
+        assert!(picture(spinner, 1.0) == picture("{ spinner: { x: 100, y: 100, in: 0 } }", 1.0));
+        let ends = "{ spinner: { x: 100, y: 100, out: 2 } }";
+        assert!(picture(ends, 1.0) == picture(spinner, 1.0) && picture(ends, 2.36) == empty);
+    }
+
     #[test]
     fn chapter_numbers_have_two_digits() {
         crate::fonts::init().unwrap();

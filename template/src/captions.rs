@@ -10,7 +10,7 @@ use serde::Deserialize;
 use std::ops::Range;
 
 /// The size of the letters, and how many words there are at once.
-pub const SIZE: f32 = 38.0;
+pub const SIZE: f32 = 40.0;
 pub const WORDS: usize = 3;
 /// A group has at most this many letters for each of its words (three words: 21).
 const LETTERS: usize = 7;
@@ -200,7 +200,7 @@ mod tests {
         let words = r#"[{"word":"Use","start":0},{"word":"command","start":1},{"word":"--cmd cd","start":2}]"#;
         let els = built(words, ", color: w"); // all words white: nothing may change
         assert!(picture(&els, 0.5) == picture(&els, 1.5) && picture(&els, 1.5) == picture(&els, 2.5));
-        let lines = |more: &str| (built(words, more).0[0].bbox.h / 45.0).round(); // 38 * 1.2 = 45.6
+        let lines = |more: &str| (built(words, more).0[0].bbox.h / 48.0).round(); // 40 * 1.2
         assert_eq!((lines(""), lines(", w: 360"), lines(", w: 180")), (1.0, 2.0, 3.0), "a word with a space in it is not broken");
     }
 

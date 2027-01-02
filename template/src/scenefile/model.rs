@@ -480,7 +480,7 @@ pub struct Captions {
     pub file: String,
     /// Top of the first line in px.
     pub y: Num,
-    /// Font size in px (default 38).
+    /// Font size in px (default 40).
     #[serde(default)]
     pub size: Option<Num>,
     /// Color of the word that is being said (default green `g`).

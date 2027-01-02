@@ -31,6 +31,16 @@ pub struct Anim {
     pub out: Option<f32>,
 }
 
+impl Anim {
+    /// A start long before the scene: the entrance is over in the first frame.
+    pub const BEFORE: f32 = -1e6;
+
+    /// For an element without a start time: it is there from the first frame and fades out at `out`.
+    pub const fn leaving(out: f32) -> Anim {
+        Anim { tin: Anim::BEFORE, kind: AnimKind::Fade, dur: 0.6, out: Some(out) }
+    }
+}
+
 /// CSS box-shadow.
 #[derive(Clone, Copy, Debug)]
 pub struct Shadow {
