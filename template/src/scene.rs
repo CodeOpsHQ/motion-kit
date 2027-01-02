@@ -191,7 +191,7 @@ pub enum Content {
 }
 
 /// What happens to a part of an element after it has appeared, besides its entrance animation: the
-/// lines and the cursor of `code` are typed, move and fade with these.
+/// lines and the cursor of `code` are typed, move and fade with these, and `captions` come and go.
 #[derive(Clone, Debug, Default)]
 pub struct Track {
     /// The line in the file, for the messages of `motion check` (0 = not a line).
@@ -204,6 +204,8 @@ pub struct Track {
     pub typed: Vec<(f32, f32)>,
     /// Jumps: (at, x, y) from the place where it was drawn (the cursor).
     pub path: Vec<(f32, f32, f32)>,
+    /// Only there from … to (not included).
+    pub show: Option<(f32, f32)>,
 }
 
 impl Track {
@@ -214,7 +216,7 @@ impl Track {
     }
 
     fn apply(&self, st: &mut St, b: R, t: f32, s: f32) {
-        let mut op = 1.0;
+        let mut op = if self.show.is_some_and(|(from, to)| t < from || t >= to) { 0.0 } else { 1.0 };
         for (at, dur, to) in &self.fade {
             if t >= *at {
                 op += (to - op) * ease_out((t - at) / dur);

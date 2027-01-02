@@ -470,6 +470,30 @@ element! {
     }
 }
 
+/// The words of a voice, a few at a time, with the word that is being said in color. They are centered in the
+/// picture, and a comma or the end of a sentence starts a new group. The times begin at the start of the scene.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Captions {
+    /// The words with their times in seconds (JSON): `[{ "word": "Hello", "start": 0.4, "end": 0.8 }, …]`.
+    /// `end` can be left out. Its path starts at the folder of the scene file.
+    pub file: String,
+    /// Top of the first line in px.
+    pub y: Num,
+    /// Font size in px (default 38).
+    #[serde(default)]
+    pub size: Option<Num>,
+    /// Color of the word that is being said (default green `g`).
+    #[serde(default)]
+    pub color: Option<String>,
+    /// How many words are there at once (default 3).
+    #[serde(default)]
+    pub words: Option<Num>,
+    /// Width in px: longer groups get a second line (default 76% of the picture).
+    #[serde(default)]
+    pub w: Option<Num>,
+}
+
 /// One visual element. Write it as `- kind: { fields }` (YAML), `kind = { … }` (TOML) or `kind(…)` (RON).
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -484,6 +508,7 @@ pub enum Element {
     Codebox(Codebox),
     Code(Code),
     Keys(Keys),
+    Captions(Captions),
     Icon(Icon),
     Image(Image),
     Number(Number),
@@ -509,6 +534,7 @@ impl Element {
             Element::Codebox(_) => "codebox",
             Element::Code(_) => "code",
             Element::Keys(_) => "keys",
+            Element::Captions(_) => "captions",
             Element::Icon(_) => "icon",
             Element::Image(_) => "image",
             Element::Number(_) => "number",

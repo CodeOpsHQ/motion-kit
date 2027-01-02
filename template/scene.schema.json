@@ -434,6 +434,66 @@
         "h"
       ]
     },
+    "Captions": {
+      "description": "The words of a voice, a few at a time, with the word that is being said in color. They are centered in the\npicture, and a comma or the end of a sentence starts a new group. The times begin at the start of the scene.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Color of the word that is being said (default green `g`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "file": {
+          "description": "The words with their times in seconds (JSON): `[{ \"word\": \"Hello\", \"start\": 0.4, \"end\": 0.8 }, …]`.\n`end` can be left out. Its path starts at the folder of the scene file.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Font size in px (default 38).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "w": {
+          "description": "Width in px: longer groups get a second line (default 76% of the picture).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "description": "How many words are there at once (default 3).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "y": {
+          "description": "Top of the first line in px.",
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "y"
+      ]
+    },
     "Card": {
       "description": "Empty rounded panel with a shadow (put text on top with separate elements).",
       "type": "object",
@@ -1045,6 +1105,18 @@
           "additionalProperties": false,
           "required": [
             "keys"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "captions": {
+              "$ref": "#/$defs/Captions"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "captions"
           ]
         },
         {

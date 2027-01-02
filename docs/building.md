@@ -186,6 +186,7 @@ cargo test --release      # unit tests: expressions, suggestions, schema and lic
                           # the three syntaxes agree, help text and `motion elements`, text that is
                           # too long, key widths, typing and marks of `code`, languages and colors
                           # pictures: own size, turned photos, color profiles, SVG fonts, broken files
+                          # captions: groups, times, words that come too late or are covered by an app
 cargo clippy --release --all-targets
 ```
 

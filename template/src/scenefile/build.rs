@@ -10,6 +10,7 @@ use crate::scene::{Els, Scene};
 use crate::background::{Base, BgOpts};
 use crate::syntax::{self, Lang};
 use crate::theme::WindowColors;
+use crate::captions;
 use crate::code;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -25,7 +26,7 @@ pub struct Loaded {
     pub bg: BgOpts,
     /// Texts that are too long for their place (`motion check` prints them).
     pub warnings: Vec<String>,
-    /// The files that `code` and `image` elements show (`motion watch` follows them too).
+    /// The files that `code`, `image` and `captions` elements show (`motion watch` follows them too).
     pub files: Vec<PathBuf>,
 }
 
@@ -296,6 +297,7 @@ impl Cx<'_> {
                 let color = self.oc("color", &ks.color)?.unwrap_or(crate::theme::theme().g);
                 h::keys(self.n("y", &ks.y)?, &ks.keys, ks.text.as_deref().unwrap_or(""), color, opt)
             }
+            Element::Captions(cp) => self.captions(cp)?,
             Element::Icon(ic) => {
                 let opt = self.anim(o(), &ic.tin, ic.anim, &ic.dur, &ic.out)?;
                 let kind = match ic.kind {
@@ -433,6 +435,29 @@ impl Cx<'_> {
         let opt = self.shadows(self.edge(o(), &im.border, &im.radius)?, &im.shadows)?;
         let opt = self.anim(opt, &im.tin, im.anim, &im.dur, &im.out)?;
         Ok(h::image(Arc::new(pic), part, r, im.pixels == Some(true), opt))
+    }
+
+    /// Reads the words of `captions`.
+    fn captions(&self, cp: &Captions) -> R<Els> {
+        let path = self.dir.join(&cp.file);
+        self.files.borrow_mut().push(path.clone());
+        let src = std::fs::read_to_string(&path).map_err(|e| e.to_string());
+        let words = src.and_then(|s| captions::parse(&s)).map_err(|e| format!("field file: {}: {e}", path.display()))?;
+        let max = self.on("words", &cp.words)?.unwrap_or(captions::WORDS as f32);
+        if max < 1.0 {
+            return Err(format!("field words: {max} is too few, give 1 or more"));
+        }
+        let all = crate::theme::canvas().0;
+        let w = self.on("w", &cp.w)?.unwrap_or((all * 0.76).round());
+        Ok(captions::captions(&captions::Captions {
+            words,
+            x: ((all - w) / 2.0).round(),
+            y: self.n("y", &cp.y)?,
+            w,
+            size: self.on("size", &cp.size)?.unwrap_or(captions::SIZE),
+            color: self.oc("color", &cp.color)?.unwrap_or(crate::theme::theme().g),
+            max: max as usize,
+        }))
     }
 
     /// Reads the file of a `code` element, and finds the lines it talks about.

@@ -45,15 +45,18 @@ one fast native program, with no browser, no Node and no video editor templates.
 
 - **Scene files in YAML, TOML or RON.** One file per video and one clip per scene. Variables and
   math in any number (`x: "$x0 + $w / 2"`).
-- **19 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
-  code boxes, code windows, pictures, keyboard keys, chips, icons, numbered circles, bars, spinners,
-  chapter cards and more.
+- **20 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
+  code boxes, code windows, pictures, captions, keyboard keys, chips, icons, numbered circles, bars,
+  spinners, chapter cards and more.
 - **Real code, typed on screen.** [`code`](docs/scene-files.md#showing-a-file) shows a file in a
   window: 200+ languages, 15 color themes (Tokyo Night, Catppuccin, Dracula, Gruvbox, Nord …), lines
   that are typed letter by letter or line by line, and lines that light up while you explain them.
 - **Your pictures.** [`image`](docs/scene-files.md#showing-a-picture) shows screenshots, photos, QR codes
   and logos: PNG, JPG, WebP, and SVG that is sharp at every size. Round corners, borders, shadows, a
   part of a picture, and a warning when one is too small for 4K.
+- **Captions.** [`captions`](docs/scene-files.md#captions) shows the words of a voice a few at a time, with
+  the spoken one in color, from a word list like the one Whisper writes. It knows where phone apps put
+  their buttons and warns when one would cover the words.
 - **Keyboard shortcuts.** [`keys`](docs/scene-files.md#keyboard-shortcuts) draws `Ctrl` `B` with a
   text next to it, ready to lay over a screen recording.
 - **Pixel-matched to the original Chrome-based renders,** so new clips sit seamlessly next to old
@@ -192,7 +195,7 @@ Screenshots, photos and logos are `image` elements
 | `motion intro [length] [out]` | The channel intro with sound (`--sound`, `--query`, `--tagline`, `--logo`, `--no-ending`) |
 | `motion frame <in> <out> [start] [dur]` | A screen recording in the branded frame (`--decoder`, `--label`, `--mask`) |
 | `motion list <file>` | Scenes and their lengths |
-| `motion check <file>` | Validate without rendering; warns about text that is too long for its place and pictures that are too small |
+| `motion check <file>` | Validate without rendering; warns about text that is too long for its place, pictures that are too small and captions that come too late |
 | `motion elements [name]` | Element reference in the terminal |
 | `motion schema` | JSON Schema for editor autocomplete |
 | `motion completions <shell>` | Tab completion for bash, zsh, fish or PowerShell ([setup](docs/building.md#shell-completions)) |
@@ -208,7 +211,7 @@ everywhere: ffmpeg, then the built-in x264, then the built-in OpenH264.
 
 | Guide | Contents |
 |---|---|
-| [Scene files](docs/scene-files.md) | Formats, settings, elements, showing a file or a picture, keyboard shortcuts, timing, variables and math, colors, markup, errors, editor setup |
+| [Scene files](docs/scene-files.md) | Formats, settings, elements, showing a file or a picture, captions, keyboard shortcuts, timing, variables and math, colors, markup, errors, editor setup |
 | [Scene guide / prompt kit](template/SCENE_GUIDE.md) | Every element and field, brand rules, complete examples; paste it into Claude |
 | [Command-line reference](docs/cli.md) | Every command and option (generated from `--help`) |
 | [Outputs and encoders](docs/encoders-and-outputs.md) | Formats, transparency, x264 vs OpenH264 vs ffmpeg, color tags, licensing |
@@ -228,7 +231,7 @@ motion-kit/
 │   ├── assets/                the logo, the intro sounds (FLAC) and the tokyonight colors, embedded in motion
 │   ├── scenes/podman.yaml     all 30 scenes of the Podman video: the reference example
 │   ├── scenes/kit.yaml        the background loops
-│   ├── examples/              hello, typed code, keyboard keys, a vertical Short, one demo in YAML / TOML / RON
+│   ├── examples/              hello, typed code, pictures, captions, keyboard keys, a vertical Short, one demo in YAML / TOML / RON
 │   ├── SCENE_GUIDE.md         element reference and prompt kit
 │   ├── scene.schema.json      JSON Schema for editors
 │   ├── fonts/                 Inter, JetBrains Mono, Liberation Sans (embedded; SIL OFL)

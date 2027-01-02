@@ -2,7 +2,8 @@
 //! `motion check`: text that is too long for its place. The layout never cuts a text, so one that is
 //! too long runs out of the picture, out of its box or over the border, and only the picture shows it.
 //! The elements are already built here, so this measures the real outlines of the letters.
-//! For `image` it finds pictures that are too small, too high, or need a font that isn't there.
+//! For `image` it finds pictures that are too small, too high, or need a font that isn't there, and for
+//! `captions` words that come too late or are covered by the buttons of an app.
 use super::model::Element;
 use crate::paint::R;
 use crate::scene::{Content, El, Prim, Track};
@@ -20,6 +21,9 @@ const TOL: f32 = 1.0;
 const NEAR: f32 = 4.0;
 /// A picture that is enlarged more than this looks soft.
 const SOFT: f32 = 1.5;
+/// On a phone, YouTube Shorts, TikTok and Reels put their buttons and texts on a vertical video: to the
+/// right of and below this place (in a picture of 1080x1920).
+const APP: (f32, f32) = (950.0, 1590.0);
 
 /// Warnings for one scene, e.g. `scene "intro", element 3 (text "podman ps"): 40 px too wide for the picture`.
 pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32), dur: f32) -> Vec<String> {
@@ -33,7 +37,7 @@ pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32),
         out.push(format!("scene {scene:?}, chapter: the title needs more than one line and runs into the bar under it"));
     }
     for (i, p) in placed.iter().enumerate() {
-        out.extend(image(p, picture).into_iter().map(|what| format!("scene {scene:?}, element {} ({}{}): {what}", i + 1, p.el.kind(), said(p.el))));
+        out.extend(image(p, picture).into_iter().chain(captions(p, picture, dur)).map(|what| format!("scene {scene:?}, element {} ({}{}): {what}", i + 1, p.el.kind(), said(p.el))));
         let Some(text) = ink(p.els) else { continue };
         let problem = over(text.union(own_width(p).unwrap_or(text)), picture, "of the picture")
             .or_else(|| in_box(text, own_box(p)?, "its box"))
@@ -71,6 +75,31 @@ fn image(p: &Placed, picture: R) -> Vec<String> {
     }
     for font in &pic.missing_fonts {
         out.push(format!("its text needs the font {font:?}, which is not installed here, so another one is drawn; install it, or save the picture with the text as paths"));
+    }
+    out
+}
+
+/// What is wrong with `captions`.
+fn captions(p: &Placed, picture: R, dur: f32) -> Vec<String> {
+    if !matches!(p.el, Element::Captions(_)) {
+        return vec![];
+    }
+    let mut out = vec![];
+    let starts = || p.els.iter().filter_map(|e| e.track.as_ref()?.show.map(|s| s.0));
+    if let Some(wide) = p.els.iter().find(|e| ink(std::slice::from_ref(e)).is_some_and(|i| i.w > e.bbox.w + TOL)) {
+        let at = wide.track.as_ref().and_then(|t| t.show).map_or(0.0, |s| s.0);
+        out.push(format!("at {at:.1} s a word is wider than `w` ({:.0} px)", wide.bbox.w));
+    }
+    let late = starts().filter(|s| *s >= dur).count();
+    if late > 0 {
+        out.push(format!("{late} of {} words come after the end of the scene ({dur:.1} s), the last one at {:.1} s", p.els.len(), starts().fold(0.0, f32::max)));
+    }
+    if let Some(text) = ink(p.els).filter(|_| picture.w / picture.h < 0.6) {
+        let (right, bottom) = ((APP.0 / 1080.0 * picture.w).round(), (APP.1 / 1920.0 * picture.h).round());
+        let side = if text.bottom() > bottom { Some(format!("below y {bottom}")) } else { (text.right() > right).then(|| format!("to the right of x {right}")) };
+        if let Some(side) = side {
+            out.push(format!("phone apps (Shorts, TikTok, Reels) cover a part of it with their buttons and texts: keep captions out of the place {side}"));
+        }
     }
     out
 }
@@ -175,6 +204,7 @@ fn said(el: &Element) -> String {
         Element::Window(e) => &e.title,
         Element::Keys(e) => &e.keys.join(" "),
         Element::Image(e) => &e.file,
+        Element::Captions(e) => &e.file,
         _ => return String::new(),
     };
     let plain = crate::text::plain(text);
@@ -245,6 +275,30 @@ mod tests {
     }
 
     #[test]
+    fn finds_captions_that_are_not_seen() {
+        crate::fonts::init().unwrap();
+        // the last word of the example starts at 4.98 s
+        let warnings = |size: &str, dur: f32, fields: &str| {
+            let src = format!("size: {size}\nscenes: [{{ name: s, dur: {dur}, elements: [{{ captions: {{ file: examples/files/words.json, {fields} }} }}] }}]");
+            crate::scenefile::build::build(crate::scenefile::parse(Path::new("t.yaml"), &src).unwrap(), Path::new(".")).unwrap().warnings
+        };
+        let (phone, wide) = ("1080x1920", "1920x1080");
+        assert_eq!(warnings(phone, 8.0, "y: 1300"), [""; 0]);
+        assert_eq!(warnings(wide, 8.0, "y: 900, size: 60"), [""; 0]);
+        for (size, dur, fields, want) in [
+            (phone, 8.0, "y: 1570", "keep captions out of the place below y 1590"),
+            (phone, 8.0, "y: 1300, w: 1060, size: 100", "to the right of x 950"),
+            ("2160x3840", 8.0, "y: 3170", "below y 3180"),
+            (phone, 8.0, "y: 1300, w: 100", "a word is wider than `w` (100 px)"),
+            (phone, 3.0, "y: 1300", "after the end of the scene (3.0 s), the last one at "),
+            (wide, 8.0, "y: 1060", "out of the picture at the bottom"),
+        ] {
+            let w = warnings(size, dur, fields);
+            assert!(w.len() == 1 && w[0].contains(want) && w[0].contains("(captions \"examples/files/words.json\")"), "{want:?} expected, got {w:?}");
+        }
+    }
+
+    #[test]
     fn a_chapter_title_has_one_line() {
         let card = |title: &str| {
             crate::fonts::init().unwrap();
@@ -258,7 +312,7 @@ mod tests {
     #[test]
     fn our_own_files_have_no_warnings() {
         crate::fonts::init().unwrap();
-        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml", "examples/code.yaml", "examples/image.yaml"] {
+        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml", "examples/code.yaml", "examples/image.yaml", "examples/captions.yaml"] {
             assert_eq!(crate::scenefile::load(Path::new(f)).unwrap().warnings, [""; 0], "{f}");
         }
     }

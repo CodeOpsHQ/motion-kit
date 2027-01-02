@@ -2,7 +2,7 @@
 
 A **scene file** describes one video. It holds a few optional settings and a list of **scenes**.
 `motion` renders each scene to its own clip, named after the scene. Each scene is a length plus a
-list of **elements**: titles, text, diagram boxes, arrows, code, pictures, keyboard keys, icons and more, each one
+list of **elements**: titles, text, diagram boxes, arrows, code, pictures, captions, keyboard keys, icons and more, each one
 appearing at a given time with an entrance animation.
 
 - [File formats](#file-formats)
@@ -12,6 +12,7 @@ appearing at a given time with an entrance animation.
 - [Elements](#elements)
 - [Showing a file](#showing-a-file)
 - [Showing a picture](#showing-a-picture)
+- [Captions](#captions)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Timing and animation](#timing-and-animation)
 - [Numbers, variables and math](#numbers-variables-and-math)
@@ -129,6 +130,7 @@ these settings.
 | `codebox` | One-line terminal or code box. |
 | `code` | Code window with the lines of a real file, in color; lines can be typed and light up ([more](#showing-a-file)). |
 | `image` | A picture from a file: PNG, JPG, WebP or SVG ([more](#showing-a-picture)). |
+| `captions` | The words of a voice, a few at a time, with the spoken one in color ([more](#captions)). |
 | `keys` | Keyboard keys in a panel with a text after them: `[Ctrl] [B]  my prefix` ([more](#keyboard-shortcuts)). |
 | `window` | Empty window with a macOS-style title bar; for code use `code`. |
 | `icon` | ✓ / ✗ / ⚠ (`kind: check`, `cross` or `warn`). |
@@ -241,6 +243,59 @@ scene file changes every window, `theme: dracula` only one.
 
 `motion watch` renders again when the picture changes. Example:
 [template/examples/image.yaml](../template/examples/image.yaml).
+
+## Captions
+
+`captions` shows the words of a voice, a few at a time, with the word that is being said in color:
+
+```yaml
+- captions: { file: files/words.json, y: 1300 }
+```
+
+![Three moments of a vertical video with captions](images/captions.webp)
+
+The file is a list of the words with their times in seconds (JSON):
+
+```json
+[
+  { "word": "Podman", "start": 0.40, "end": 0.84 },
+  { "word": "runs", "start": 0.84, "end": 1.06 }
+]
+```
+
+- **The times** begin at the start of the scene. `end` can be left out: then a word lasts until the next
+  one, but not longer than 0.9 s.
+- **The groups** make themselves: three words, or fewer when they are long. A comma or the end of a
+  sentence starts a new group, and the last word of a sentence doesn't stand alone when there is space.
+  Without a next group, a group stays 0.7 s longer.
+- **The size** is 38 px by default, which is smaller than a title. A group that is wider than `w` gets a
+  second line under the first.
+- **A command** that is one entry (`"podman ps,"`) lights up as a whole and is never split.
+- **The dark edge** around the letters keeps them readable on every video. It has the color `bg`, the
+  other words have the color `w`.
+
+| You want | Write |
+|---|---|
+| larger letters | `size: 50` |
+| another color | `color: o` |
+| one word at a time | `words: 1, size: 70` |
+| longer groups for a wide video | `words: 6, y: 930, size: 50` |
+
+For a layer over your own video, render without the background: `motion render captions.yaml out
+--transparent`. A scene has no sound, so the voice stays in your video. `motion still` and `motion watch`
+show the end of the scene, when the last word may be gone: choose a moment with `--at 3`.
+
+**Getting the words.** Any tool that writes times for words will do; more fields than these three are
+fine. With [Whisper](https://github.com/openai/whisper):
+
+```bash
+whisper voice.wav --word_timestamps True --output_format json
+jq '[.segments[].words[]]' voice.json > words.json
+```
+
+Read the words once before you publish: Whisper guesses the spelling of names and commands.
+
+Example: [template/examples/captions.yaml](../template/examples/captions.yaml).
 
 ## Keyboard shortcuts
 
@@ -355,6 +410,10 @@ Every [picture](#showing-a-picture) is read completely, so a broken file is an e
 middle of a long render. There is a warning for a picture that is shown much larger than it is, one that
 runs out of the scene because its height follows from `w`, and an SVG whose font isn't installed.
 
+[Captions](#captions) get a warning when words come after the end of the scene, when a word is wider than
+`w`, and, in a vertical video, when they are in the places where Shorts, TikTok and Reels put their buttons
+and texts (in 1080x1920: below y 1590 and to the right of x 950).
+
 ## Editor support
 
 `motion schema` prints a JSON Schema for scene files; the repository ships it as
@@ -365,7 +424,7 @@ field descriptions and error highlighting:
 - **TOML (Taplo / Even Better TOML):** first line `#:schema ../scene.schema.json`
 
 While editing, `motion watch video.yaml 05_ --at 6` re-renders a PNG preview every time you save, also
-when you save a file that `code` or `image` shows.
+when you save a file that `code`, `image` or `captions` shows.
 
 ## Writing scenes with Claude
 

@@ -10,6 +10,7 @@
 //!   motion frame  rec.mp4 rec-framed.mp4             -> a screen recording in the branded frame
 mod audio;
 mod background;
+mod captions;
 mod cli;
 mod code;
 mod complete;
@@ -58,8 +59,9 @@ const LONG_ABOUT: &str = "\
 Render CodeOps HQ motion graphics from scene files (YAML, TOML or RON).
 
 A scene file describes one video: a list of scenes, each with a length and a list of elements
-(titles, text, diagram boxes, arrows, real code, pictures, keyboard keys, ...) that appear at given times.
-motion renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
+(titles, text, diagram boxes, arrows, real code, pictures, captions, keyboard keys, ...) that appear at
+given times. motion renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames
+or stills.
 
 motion also makes the channel intro (`motion intro`, any length, six built-in sounds) and puts
 screen recordings into the branded frame (`motion frame`). Fonts, the logo, the sounds and H.264
@@ -128,7 +130,7 @@ EXAMPLES:
 
 const WATCH_LONG_ABOUT: &str = "\
 Watch a scene file and re-render PNG previews of the selected scenes every time it is saved, or a file
-that one of its `code` or `image` elements shows.
+that one of its `code`, `image` or `captions` elements shows.
 
 Open the PNG in an image viewer that reloads changed files. Errors in the file are printed and
 watching continues, so you can fix them and save again.";
@@ -151,13 +153,16 @@ box or its width `w`, or it touches the border. So is typing in a `code` window 
   its box on the right
 
 Pictures (`image`) are read completely, and there is a warning when one is too small to look sharp in 4K,
-runs out of the picture, or is an SVG with a font that is not installed.";
+runs out of the picture, or is an SVG with a font that is not installed. There is also one for
+`captions` with words after the end of the scene, or, in a vertical video, in the place where phone apps
+put their buttons.";
 
 const ELEMENTS_HELP: &str = "\
 EXAMPLES:
   motion elements           every element with a one-line description
   motion elements node      all fields of `node`, with types and descriptions
-  motion elements image     how to show a screenshot, a photo or a logo";
+  motion elements image     how to show a screenshot, a photo or a logo
+  motion elements captions  the words of a voice, and the file they come from";
 
 const COMPLETIONS_LONG_ABOUT: &str = "\
 Print the shell completion script for bash, zsh, fish or PowerShell.

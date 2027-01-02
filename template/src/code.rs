@@ -196,7 +196,7 @@ pub fn code(c: &Code, o: O) -> Els {
                 fade.push((end, 0.3, 1.0));
             }
         }
-        let track = Track { line: c.first + i, fade, room: room(i), typed, path: vec![] };
+        let track = Track { line: c.first + i, fade, room: room(i), typed, ..Default::default() };
         part(vec![plain(text, left, line_y(i))], R::new(left, line_y(i), text.w, line_h), None, track);
     }
 

@@ -2,6 +2,7 @@
 //! Brand palette (see BRAND.md) and canvas size, set per scene file at run time.
 //! The defaults are the CodeOps HQ colors and 1920x1080.
 use crate::paint::{Rgba, hex, rgba};
+use std::cell::Cell;
 use std::sync::RwLock;
 
 /// The palette scene files can refer to by name (and that the helpers use for their defaults).
@@ -107,7 +108,12 @@ impl WindowColors {
 
 static THEME: RwLock<Theme> = RwLock::new(DEFAULT);
 static EXTRA: RwLock<Vec<(String, Rgba)>> = RwLock::new(Vec::new());
-static CANVAS: RwLock<(f32, f32)> = RwLock::new((1920.0, 1080.0));
+
+thread_local! {
+    /// Only used while elements are built, which one thread does from start to end. Drawing them (in many
+    /// threads) never asks for it. Tests run at the same time, so each needs its own.
+    static CANVAS: Cell<(f32, f32)> = const { Cell::new((1920.0, 1080.0)) };
+}
 
 /// The active palette.
 pub fn theme() -> Theme {
@@ -120,11 +126,11 @@ pub fn set_theme(t: Theme) {
 
 /// Canvas size in CSS px.
 pub fn canvas() -> (f32, f32) {
-    *CANVAS.read().unwrap()
+    CANVAS.get()
 }
 
 pub fn set_canvas(w: f32, h: f32) {
-    *CANVAS.write().unwrap() = (w, h);
+    CANVAS.set((w, h));
 }
 
 /// Custom palette names from the scene file (usable as `<span class="name">` in text too).

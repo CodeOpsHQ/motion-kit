@@ -15,6 +15,7 @@ scenefile/build.rs         theme, canvas, fonts, background options; each elemen
 helpers.rs                 the building blocks: txt, node, card, chip, codebox, keys, arrow, …
    │  code.rs              the `code` element: lines on a letter grid, typing, room for new lines, marks
    │  syntax.rs            its colors: the languages and themes of bat (syntect, two-face) and assets/syntax/
+   │  captions.rs          the `captions` element: words → groups, one element for each spoken word
    │  picture.rs           the files of `image`: PNG, JPG, WebP (image), SVG (resvg), color profiles, scaling
    ▼
 scene.rs                   sprites (pre-rendered layers) + animation tracks per element
@@ -77,6 +78,15 @@ cli.rs                     options every rendering command shares (size, format,
 - **SVG** is drawn by [resvg](https://github.com/linebender/resvg) at the final size. Its text uses the
   built-in fonts first, then those of the computer. A missing font is replaced by Inter and noted for
   `motion check`.
+
+## Captions
+
+- **Groups.** `captions.rs` puts the words together: up to `words` of them and 7 letters for each, and a
+  comma or the end of a sentence ends a group. The last word of a sentence joins the group before it when
+  there is space, so it doesn't stand alone.
+- **One element for each spoken word** holds the whole group in white, with that word in color, and is
+  there exactly from the word's start to the next one. A line is shaped as a whole, so the letters stay
+  where they are when the color changes.
 
 ## Matching Chrome
 

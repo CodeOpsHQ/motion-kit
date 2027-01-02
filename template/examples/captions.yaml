@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../scene.schema.json
+# Captions for a vertical video: a few words at a time, the spoken one in color.
+#   motion render examples/captions.yaml out --transparent     a layer for your own video
+# The words and their times are in files/words.json.
+size: 1080x1920
+scenes:
+  # letters of 38 px: smaller than the title, so the title stays the first thing you read
+  - name: 01_normal
+    dur: 6.5
+    elements:
+      - text: { x: 0, y: 300, w: "$W", center: true, text: 'Containers<br><span class="g">without a daemon</span>', size: 76, weight: 900, lh: 1.1, in: 0 }
+      - code: { x: 90, y: 620, w: 900, size: 40, lang: bash, title: terminal, text: "podman ps", type: [{ at: 3.2 }] }
+      - captions: { file: files/words.json, y: 1300 }
+
+  # larger, with another color
+  - name: 02_large
+    dur: 6.5
+    elements:
+      - captions: { file: files/words.json, y: 1260, size: 64, color: o }

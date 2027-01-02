@@ -1,0 +1,16 @@
+[
+  { "word": "Podman", "start": 0.40, "end": 0.84 },
+  { "word": "runs", "start": 0.84, "end": 1.06 },
+  { "word": "containers", "start": 1.06, "end": 1.64 },
+  { "word": "without", "start": 1.64, "end": 1.94 },
+  { "word": "a", "start": 1.94, "end": 2.02 },
+  { "word": "daemon.", "start": 2.02, "end": 2.56 },
+  { "word": "Type", "start": 3.00, "end": 3.26 },
+  { "word": "podman ps,", "start": 3.26, "end": 4.02 },
+  { "word": "and", "start": 4.20, "end": 4.34 },
+  { "word": "you", "start": 4.34, "end": 4.46 },
+  { "word": "see", "start": 4.46, "end": 4.68 },
+  { "word": "what", "start": 4.68, "end": 4.86 },
+  { "word": "is", "start": 4.86, "end": 4.98 },
+  { "word": "running.", "start": 4.98, "end": 5.50 }
+]
