@@ -211,7 +211,7 @@ pub fn run(a: FrameArgs) -> Result<()> {
     if let Some(l) = &a.label {
         els = label(&escape(l)) + els;
     }
-    let built = Built::new(&els, scale as f32);
+    let built = Built::new(&els, scale as f32)?;
     let mask = area_mask(scale);
 
     let spec = output::Spec { frames, fps, size: ((1920 * scale), (1080 * scale)), scale, format, codec, audio: None, crf: a.enc.crf };

@@ -21,8 +21,8 @@
 Render CodeOps HQ motion graphics from scene files (YAML, TOML or RON).
 
 A scene file describes one video: a list of scenes, each with a length and a list of elements
-(titles, text, diagram boxes, arrows, real code, keyboard keys, ...) that appear at given times. motion
-renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
+(titles, text, diagram boxes, arrows, real code, pictures, keyboard keys, ...) that appear at given times.
+motion renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
 
 motion also makes the channel intro (`motion intro`, any length, six built-in sounds) and puts
 screen recordings into the branded frame (`motion frame`). Fonts, the logo, the sounds and H.264
@@ -223,7 +223,7 @@ EXAMPLES:
 
 ```text
 Watch a scene file and re-render PNG previews of the selected scenes every time it is saved, or a file
-that one of its `code` elements shows.
+that one of its `code` or `image` elements shows.
 
 Open the PNG in an image viewer that reloads changed files. Errors in the file are printed and
 watching continues, so you can fix them and save again.
@@ -545,6 +545,9 @@ box or its width `w`, or it touches the border. So is typing in a `code` window 
   scene "05_ports", element 3 (codebox "$ podman run -d --name web -p…"): the text runs 84 px out of
   its box on the right
 
+Pictures (`image`) are read completely, and there is a warning when one is too small to look sharp in 4K,
+runs out of the picture, or is an SVG with a font that is not installed.
+
 Usage: motion check [OPTIONS] <FILE>
 
 Arguments:
@@ -583,6 +586,7 @@ Options:
 EXAMPLES:
   motion elements           every element with a one-line description
   motion elements node      all fields of `node`, with types and descriptions
+  motion elements image     how to show a screenshot, a photo or a logo
 ```
 
 ## motion schema
@@ -659,6 +663,7 @@ Elements (write them as `- name: { fields }` in a scene's `elements:` list):
   code      A code window with the lines of a real file, in color
   keys      Keyboard keys in a panel, with an optional text after them: `[Ctrl] [B]  my prefix`
   icon      Check / cross / warning icon, `size` px square (top-left at x, y)
+  image     A picture from a file: PNG, JPG, WebP or SVG
   number    Numbered circle
   arrow     Arrow that draws itself, then its head fades in
   line      Line (polyline) that draws itself, no head

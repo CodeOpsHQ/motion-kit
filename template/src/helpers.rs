@@ -4,10 +4,12 @@
 #![allow(dead_code)]
 use crate::fonts::Family;
 use crate::paint::*;
+use crate::picture::Picture;
 use crate::scene::*;
 use crate::text::{Flow, Item, Layout, TStyle, glyph_paths, layout, parse};
 use crate::theme::{WindowColors, canvas, theme};
 use std::fmt::Display;
+use std::sync::Arc;
 use tiny_skia::{PathBuilder, Transform};
 
 /// Anything usable as a number in scene code (so `160`, `1.5` and computed `f32`s all work).
@@ -615,6 +617,24 @@ pub fn bar(x: impl N, y: impl N, w: impl N, h: impl N, color: Rgba, o: O) -> Els
 pub fn div(x: impl N, y: impl N, w: impl N, h: impl N, o: O) -> Els {
     let r = R::new(x.f(), y.f(), w.f(), h.f());
     El::new(vec![boxp(r, o.radius.unwrap_or(0.0), o.bg, o.border, o.dashed, o.shadows.clone())], r).anim(o.a()).into()
+}
+
+/// `part` of a picture in `r`. Takes `o.radius`, `o.border(w, c)`, `o.shadow(…)` and the animation.
+pub fn image(pic: Arc<Picture>, part: R, r: R, hard: bool, o: O) -> Els {
+    let radius = o.radius.unwrap_or(0.0);
+    let mut prims = vec![];
+    if !o.shadows.is_empty() {
+        prims.push(boxp(r, radius, None, None, false, o.shadows.clone()));
+    }
+    // the border is drawn on the edge of the picture, which ends under the middle of it: no gap and no rim
+    let under = o.border.map_or(0.0, |b| b.0 / 2.0);
+    let (kx, ky) = (part.w / r.w, part.h / r.h);
+    let seen = R::new(part.x + under * kx, part.y + under * ky, part.w - 2.0 * under * kx, part.h - 2.0 * under * ky);
+    prims.push(Prim::Image { pic, part: seen, rect: r.inflate(-under), radius: (radius - under).max(0.0), hard });
+    if o.border.is_some() {
+        prims.push(boxp(r, radius, None, o.border, false, vec![]));
+    }
+    El::new(prims, r).anim(o.a()).into()
 }
 
 /// Card with a macOS-style title bar (traffic lights + file name), like the Quadlet file scene.

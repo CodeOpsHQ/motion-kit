@@ -4,7 +4,8 @@ use super::{Palette, fit};
 use super::expr::Env;
 use super::model::*;
 use crate::helpers::{self as h, Icon as HIcon, O, o};
-use crate::paint::Rgba;
+use crate::paint::{self, Rgba};
+use crate::picture::Picture;
 use crate::scene::{Els, Scene};
 use crate::background::{Base, BgOpts};
 use crate::syntax::{self, Lang};
@@ -12,6 +13,7 @@ use crate::theme::WindowColors;
 use crate::code;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A loaded scene file: settings + scenes ready to render.
 pub struct Loaded {
@@ -23,7 +25,7 @@ pub struct Loaded {
     pub bg: BgOpts,
     /// Texts that are too long for their place (`motion check` prints them).
     pub warnings: Vec<String>,
-    /// The files that `code` elements show (`motion watch` follows them too).
+    /// The files that `code` and `image` elements show (`motion watch` follows them too).
     pub files: Vec<PathBuf>,
 }
 
@@ -304,6 +306,7 @@ impl Cx<'_> {
                 let s = self.on("size", &ic.size)?.unwrap_or(48.0);
                 h::icon(kind, self.n("x", &ic.x)?, self.n("y", &ic.y)?, s, opt)
             }
+            Element::Image(im) => self.image(im)?,
             Element::Number(nm) => {
                 let mut opt = o();
                 if let Some(v) = self.on("size", &nm.size)? {
@@ -348,19 +351,11 @@ impl Cx<'_> {
                 if let Some(c) = self.oc("bg", &bx.bg)? {
                     opt = opt.bg(c);
                 }
-                if let Some(b) = &bx.border {
-                    opt = opt.border(self.n("border.width", &b.width)?, self.c("border.color", &b.color)?);
-                }
-                if let Some(v) = self.on("radius", &bx.radius)? {
-                    opt = opt.radius(v);
-                }
+                opt = self.edge(opt, &bx.border, &bx.radius)?;
                 if bx.dashed == Some(true) {
                     opt = opt.dashed();
                 }
-                for s in bx.shadows.iter().flatten() {
-                    let z = |f: &str, v: &Option<Num>| self.on(f, v).map(|v| v.unwrap_or(0.0));
-                    opt = opt.shadow(z("shadows.x", &s.x)?, z("shadows.y", &s.y)?, z("shadows.blur", &s.blur)?, z("shadows.spread", &s.spread)?, self.c("shadows.color", &s.color)?);
-                }
+                let opt = self.shadows(opt, &bx.shadows)?;
                 let opt = self.anim(opt, &bx.tin, bx.anim, &bx.dur, &bx.out)?;
                 h::div(self.n("x", &bx.x)?, self.n("y", &bx.y)?, self.n("w", &bx.w)?, self.n("h", &bx.h)?, opt)
             }
@@ -373,6 +368,71 @@ impl Cx<'_> {
                 h::spinner(self.n("x", &sp.x)?, self.n("y", &sp.y)?, self.on("size", &sp.size)?.unwrap_or(120.0), opt)
             }
         })
+    }
+
+    fn edge(&self, mut opt: O, border: &Option<BorderDef>, radius: &Option<Num>) -> R<O> {
+        if let Some(b) = border {
+            opt = opt.border(self.n("border.width", &b.width)?, self.c("border.color", &b.color)?);
+        }
+        if let Some(v) = self.on("radius", radius)? {
+            opt = opt.radius(v);
+        }
+        Ok(opt)
+    }
+
+    fn shadows(&self, mut opt: O, shadows: &Option<Vec<ShadowDef>>) -> R<O> {
+        for s in shadows.iter().flatten() {
+            let z = |f: &str, v: &Option<Num>| self.on(f, v).map(|v| v.unwrap_or(0.0));
+            opt = opt.shadow(z("shadows.x", &s.x)?, z("shadows.y", &s.y)?, z("shadows.blur", &s.blur)?, z("shadows.spread", &s.spread)?, self.c("shadows.color", &s.color)?);
+        }
+        Ok(opt)
+    }
+
+    /// Opens the picture, and works out which part of it goes where.
+    fn image(&self, im: &Image) -> R<Els> {
+        let path = self.dir.join(&im.file);
+        self.files.borrow_mut().push(path.clone());
+        let pic = Picture::open(&path).map_err(|e| format!("field file: {e}"))?;
+        let (pw, ph) = pic.size;
+        let part = match im.crop.as_deref() {
+            None => paint::R::new(0.0, 0.0, pw, ph),
+            Some([x, y, w, h]) => {
+                let c = paint::R::new(self.n("crop", x)?, self.n("crop", y)?, self.n("crop", w)?, self.n("crop", h)?);
+                if c.w <= 0.0 || c.h <= 0.0 || c.x < 0.0 || c.y < 0.0 || c.right() > pw || c.bottom() > ph {
+                    return Err(format!("field crop: [{}, {}, {}, {}] is not inside the picture, which is {pw}x{ph}", c.x, c.y, c.w, c.h));
+                }
+                c
+            }
+            Some(c) => return Err(format!("field crop: give [x, y, w, h] (4 numbers), got {}", c.len())),
+        };
+        let (x, y, w, h) = (self.n("x", &im.x)?, self.n("y", &im.y)?, self.on("w", &im.w)?, self.on("h", &im.h)?);
+        // in a box of `w` x `h`, one px of the scene is this many pixels of the picture
+        let (part, r) = match (w, h) {
+            (None, None) => return Err("give `w`, `h` or both: how large the picture is shown".into()),
+            (Some(w), None) => (part, paint::R::new(x, y, w, w * part.h / part.w)),
+            (None, Some(h)) => (part, paint::R::new(x, y, h * part.w / part.h, h)),
+            (Some(w), Some(h)) if im.fit == Some(Fit::Cover) => {
+                let k = (part.w / w).min(part.h / h);
+                let seen = (w * k, h * k);
+                (paint::R::new(part.x + (part.w - seen.0) / 2.0, part.y + (part.h - seen.1) / 2.0, seen.0, seen.1), paint::R::new(x, y, w, h))
+            }
+            (Some(w), Some(h)) => {
+                let k = (part.w / w).max(part.h / h);
+                let shown = (part.w / k, part.h / k);
+                (part, paint::R::new(x + (w - shown.0) / 2.0, y + (h - shown.1) / 2.0, shown.0, shown.1))
+            }
+        };
+        if im.fit.is_some() && (w.is_none() || h.is_none()) {
+            return Err("field fit: it needs both `w` and `h`".into());
+        }
+        let border = im.border.as_ref().map_or(Ok(0.0), |b| self.n("border.width", &b.width))?;
+        let canvas = crate::theme::canvas();
+        if !(r.w > 2.0 * border && r.h > 2.0 * border && r.w <= 4.0 * canvas.0 && r.h <= 4.0 * canvas.1) {
+            return Err(format!("the picture would be {}x{} px large; to show a part of it larger, use `crop`", r.w.round(), r.h.round()));
+        }
+        let opt = self.shadows(self.edge(o(), &im.border, &im.radius)?, &im.shadows)?;
+        let opt = self.anim(opt, &im.tin, im.anim, &im.dur, &im.out)?;
+        Ok(h::image(Arc::new(pic), part, r, im.pixels == Some(true), opt))
     }
 
     /// Reads the file of a `code` element, and finds the lines it talks about.
@@ -577,4 +637,52 @@ fn background(def: Option<&BackgroundDef>, pal: &Palette, vars: &indexmap::Index
         }
     }
     Ok(o)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::paint::R;
+    use crate::scene::{Content, Prim};
+    use std::path::Path;
+
+    /// The logo (2790 x 2541 px) with these fields: (part of the picture, place in the scene).
+    fn logo(fields: &str) -> Result<(R, R), String> {
+        crate::fonts::init().unwrap();
+        let src = format!("scenes: [{{ name: s, dur: 2, elements: [{{ image: {{ file: assets/codeops-logo.png, x: 100, y: 200, {fields} }} }}] }}]");
+        let l = super::build(crate::scenefile::parse(Path::new("t.yaml"), &src).unwrap(), Path::new("."))?;
+        assert_eq!(l.files, [Path::new("./assets/codeops-logo.png")]); // `motion watch` follows it
+        let Content::Prims(p) = &l.scenes[0].els.0[0].content else { panic!() };
+        Ok(p.iter().find_map(|p| if let Prim::Image { part, rect, .. } = p { Some((*part, *rect)) } else { None }).unwrap())
+    }
+
+    #[test]
+    fn a_picture_is_never_stretched() {
+        let all = R::new(0.0, 0.0, 2790.0, 2541.0);
+        let same = |got: (R, R), part: R, rect: R| {
+            let near = |a: R, b: R| [a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].iter().all(|d| d.abs() < 0.01);
+            assert!(near(got.0, part) && near(got.1, rect), "{got:?}, expected {part:?} {rect:?}");
+        };
+        same(logo("w: 465").unwrap(), all, R::new(100.0, 200.0, 465.0, 423.5));
+        same(logo("h: 423.5").unwrap(), all, R::new(100.0, 200.0, 465.0, 423.5));
+        same(logo("w: 665, h: 423.5").unwrap(), all, R::new(200.0, 200.0, 465.0, 423.5)); // in the middle
+        same(logo("w: 400, h: 200, fit: cover").unwrap(), R::new(0.0, 573.0, 2790.0, 1395.0), R::new(100.0, 200.0, 400.0, 200.0));
+        same(logo("w: 300, crop: [30, 40, 100, 50]").unwrap(), R::new(30.0, 40.0, 100.0, 50.0), R::new(100.0, 200.0, 300.0, 150.0));
+        // the picture ends under the middle of the border
+        same(logo("w: 200, crop: [0, 0, 400, 400], border: { width: 10, color: g }").unwrap(), R::new(10.0, 10.0, 380.0, 380.0), R::new(105.0, 205.0, 190.0, 190.0));
+    }
+
+    #[test]
+    fn says_what_is_wrong_with_an_image() {
+        for (fields, words) in [
+            ("in: 1", "give `w`, `h` or both"),
+            ("w: 100, fit: cover", "field fit: it needs both `w` and `h`"),
+            ("w: 100, crop: [0, 0, 100]", "field crop: give [x, y, w, h] (4 numbers), got 3"),
+            ("w: 100, crop: [2700, 0, 100, 100]", "field crop: [2700, 0, 100, 100] is not inside the picture, which is 2790x2541"),
+            ("w: 100000", "the picture would be 100000x91075 px large; to show a part of it larger, use `crop`"),
+            ("w: 0", "the picture would be 0x0 px large"),
+        ] {
+            let e = logo(fields).unwrap_err();
+            assert!(e.contains(words) && e.contains("scene \"s\", element 1 (image): "), "{fields}: {e}");
+        }
+    }
 }

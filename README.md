@@ -45,12 +45,15 @@ one fast native program, with no browser, no Node and no video editor templates.
 
 - **Scene files in YAML, TOML or RON.** One file per video and one clip per scene. Variables and
   math in any number (`x: "$x0 + $w / 2"`).
-- **18 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
-  code boxes, code windows, keyboard keys, chips, icons, numbered circles, bars, spinners, chapter
-  cards and more.
+- **19 ready-made elements:** titles, text with color markup, diagram nodes, self-drawing arrows,
+  code boxes, code windows, pictures, keyboard keys, chips, icons, numbered circles, bars, spinners,
+  chapter cards and more.
 - **Real code, typed on screen.** [`code`](docs/scene-files.md#showing-a-file) shows a file in a
   window: 200+ languages, 15 color themes (Tokyo Night, Catppuccin, Dracula, Gruvbox, Nord …), lines
   that are typed letter by letter or line by line, and lines that light up while you explain them.
+- **Your pictures.** [`image`](docs/scene-files.md#showing-a-picture) shows screenshots, photos, QR codes
+  and logos: PNG, JPG, WebP, and SVG that is sharp at every size. Round corners, borders, shadows, a
+  part of a picture, and a warning when one is too small for 4K.
 - **Keyboard shortcuts.** [`keys`](docs/scene-files.md#keyboard-shortcuts) draws `Ctrl` `B` with a
   text next to it, ready to lay over a screen recording.
 - **Pixel-matched to the original Chrome-based renders,** so new clips sit seamlessly next to old
@@ -67,8 +70,8 @@ one fast native program, with no browser, no Node and no video editor templates.
 - **Fast.** Rendering is parallel and native: the whole 7-minute Podman video (30 scenes, 1080p)
   renders in about 3.5 minutes. Transparent overlays are as fast as normal clips.
 - **Hard to get wrong.** Strict validation with line numbers and "did you mean" suggestions, and a
-  warning for every text that is too long for its place. A JSON Schema gives editor autocomplete, and
-  `motion watch` shows a live preview while you edit.
+  warning for every text that is too long for its place and every picture that is too small. A JSON
+  Schema gives editor autocomplete, and `motion watch` shows a live preview while you edit.
 - **Themeable.** Recolor the palette, restyle or remove the background, and bring your own fonts,
   per file.
 - **Made for writing with AI.** [`SCENE_GUIDE.md`](template/SCENE_GUIDE.md) is a ready-made prompt
@@ -172,6 +175,13 @@ To show a real file, point `code` at it. This one types two new lines and then m
 
 ![A file in a code window, with one line marked](docs/images/code.webp)
 
+Screenshots, photos and logos are `image` elements
+([`template/examples/image.yaml`](template/examples/image.yaml)):
+
+```yaml
+- image: { x: 480, y: 260, w: 960, file: screenshot.png, radius: 20, border: { width: 3, color: g }, in: 0.3, anim: pop }
+```
+
 ## Commands
 
 | Command | What it does |
@@ -182,7 +192,7 @@ To show a real file, point `code` at it. This one types two new lines and then m
 | `motion intro [length] [out]` | The channel intro with sound (`--sound`, `--query`, `--tagline`, `--logo`, `--no-ending`) |
 | `motion frame <in> <out> [start] [dur]` | A screen recording in the branded frame (`--decoder`, `--label`, `--mask`) |
 | `motion list <file>` | Scenes and their lengths |
-| `motion check <file>` | Validate without rendering; warns about text that is too long for its place |
+| `motion check <file>` | Validate without rendering; warns about text that is too long for its place and pictures that are too small |
 | `motion elements [name]` | Element reference in the terminal |
 | `motion schema` | JSON Schema for editor autocomplete |
 | `motion completions <shell>` | Tab completion for bash, zsh, fish or PowerShell ([setup](docs/building.md#shell-completions)) |
@@ -198,7 +208,7 @@ everywhere: ffmpeg, then the built-in x264, then the built-in OpenH264.
 
 | Guide | Contents |
 |---|---|
-| [Scene files](docs/scene-files.md) | Formats, settings, elements, showing a file, keyboard shortcuts, timing, variables and math, colors, markup, errors, editor setup |
+| [Scene files](docs/scene-files.md) | Formats, settings, elements, showing a file or a picture, keyboard shortcuts, timing, variables and math, colors, markup, errors, editor setup |
 | [Scene guide / prompt kit](template/SCENE_GUIDE.md) | Every element and field, brand rules, complete examples; paste it into Claude |
 | [Command-line reference](docs/cli.md) | Every command and option (generated from `--help`) |
 | [Outputs and encoders](docs/encoders-and-outputs.md) | Formats, transparency, x264 vs OpenH264 vs ffmpeg, color tags, licensing |

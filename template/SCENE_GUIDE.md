@@ -78,6 +78,7 @@ Defaults in brackets. All sizes in px.
 | `chip` | `x y h text`, `color`[g] `fill` `w` `size`[30] + anim | pill badge; `fill: true` = solid with dark text. |
 | `codebox` | `x y w h text`, `size`[48] `center` `color`[line border] + anim | terminal line, mono. Typical h 100–160. Text: `'<span class="g">$</span> podman ps'` (several spaces count as one; `&nbsp;` for more). |
 | `code` | `x y w`, `file` (path from the scene file) or `text`, `title`[file name] `lines`["5-20"] `lang` `theme`[tokyonight-night] `size`[as big as fits] `h` + anim; `type: [{ lines: "7-8", at, dur, by: letter \| line }]`; `mark: [{ lines: 7, at, until, color }]` | a real file in a code window, colored by itself. `type` types lines into the file (without `lines`: all of it; `by: line` for more than ~5 lines), `mark` lights lines up. `find: "text"` can replace `lines`. Line numbers are those of the file. Another theme for every window: `code_theme: dracula` at the top of the file. |
+| `image` | `x y file` (PNG, JPG, WebP, SVG; path from the scene file), `w` or `h` or both, `fit`[contain \| cover] `crop: [x, y, w, h]` (pixels of the picture) `pixels` `radius` `border:{width,color}` `shadows:[…]` + anim | a real picture: screenshot, photo, logo, QR code. Never stretched: with only `w` the height follows. `fit: cover` fills `w` × `h`. Round: `w` = `h`, `cover`, `radius` = half. `pixels: true` enlarges with hard edges. |
 | `keys` | `y keys: ["Ctrl", "B"]`, `x`[centered] `text` `color`[g] `size`[44] `in` `out` | keyboard keys in a panel (128 px high), for shortcuts over a recording: y 818 = bottom. The width comes from the text. One key per entry; `"Ctrl+Space"` is one key too. |
 | `icon` | `kind: check \| cross \| warn`, `x y`, `size`[48] + anim | check = green, cross/warn = orange. Usually `anim: pop`, size 64–72. |
 | `number` | `x y n`, `size`[84] `color`[g] + anim | numbered circle (lists, recap). |
@@ -134,4 +135,6 @@ More examples: `scenes/podman.yaml` (a whole video, 30 scenes) and `examples/`.
   shrink text if needed. Nothing goes past x 1840. `motion check` measures it and warns.
 - Config files, scripts and code are a `code` element with `file:`, never text lines put on a `window`.
   Typing takes about 1 s per 25 letters: let it end before the next `mark` and before `dur`.
+- Real logos, screenshots and photos are an `image` with `file:`, never drawn with boxes. Only use files
+  you were given; ask for the size of a screenshot (sharp in 4K: up to half its pixel width as `w`).
 - Arrows start/end ~8 px outside the boxes they connect; vertical centers line up (`y + h / 2`).

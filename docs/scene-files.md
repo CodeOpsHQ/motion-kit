@@ -2,7 +2,7 @@
 
 A **scene file** describes one video. It holds a few optional settings and a list of **scenes**.
 `motion` renders each scene to its own clip, named after the scene. Each scene is a length plus a
-list of **elements**: titles, text, diagram boxes, arrows, code, keyboard keys, icons and more, each one
+list of **elements**: titles, text, diagram boxes, arrows, code, pictures, keyboard keys, icons and more, each one
 appearing at a given time with an entrance animation.
 
 - [File formats](#file-formats)
@@ -11,6 +11,7 @@ appearing at a given time with an entrance animation.
 - [Scenes](#scenes)
 - [Elements](#elements)
 - [Showing a file](#showing-a-file)
+- [Showing a picture](#showing-a-picture)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Timing and animation](#timing-and-animation)
 - [Numbers, variables and math](#numbers-variables-and-math)
@@ -127,6 +128,7 @@ these settings.
 | `chip` | Pill badge, outlined or filled. |
 | `codebox` | One-line terminal or code box. |
 | `code` | Code window with the lines of a real file, in color; lines can be typed and light up ([more](#showing-a-file)). |
+| `image` | A picture from a file: PNG, JPG, WebP or SVG ([more](#showing-a-picture)). |
 | `keys` | Keyboard keys in a panel with a text after them: `[Ctrl] [B]  my prefix` ([more](#keyboard-shortcuts)). |
 | `window` | Empty window with a macOS-style title bar; for code use `code`. |
 | `icon` | ✓ / ✗ / ⚠ (`kind: check`, `cross` or `warn`). |
@@ -195,6 +197,50 @@ scene file changes every window, `theme: dracula` only one.
 |---|---|
 | Dark | `tokyonight-night` `catppuccin-mocha` `catppuccin-macchiato` `catppuccin-frappe` `dracula` `gruvbox-dark` `nord` `one-dark` `monokai` `solarized-dark` |
 | Light | `catppuccin-latte` `gruvbox-light` `one-light` `solarized-light` `github-light` |
+
+## Showing a picture
+
+`image` puts a screenshot, a photo, a logo or a QR code into a scene:
+
+```yaml
+- image:
+    file: ../../docs/images/code.webp     # the path starts at the folder of the scene file
+    x: 480
+    y: 260
+    w: 960                                # the height comes from the shape of the picture
+    radius: 20
+    border: { width: 3, color: g }
+    shadows: [{ y: 24, blur: 70, color: "rgba(0,0,0,0.55)" }]
+    in: 0.3
+    anim: pop
+```
+
+![A logo and a round photo](images/image.webp)
+
+- **The size** is `w` or `h`, in px of the scene. A picture is never stretched. With both, all of it is
+  shown in the middle of the box; `fit: cover` fills the box instead and cuts off the rest.
+- **The files** are PNG, JPG, WebP and SVG. Photos are turned the way the phone was held, and photos
+  with a color profile (Display P3) keep their colors.
+- **Sharpness.** In 4K a picture is drawn with two pixels for each px of the scene: one that is 1920
+  pixels wide looks perfect up to `w: 960`, and good up to about `w: 1440`. `motion check` warns about
+  larger ones. An SVG is sharp at every size.
+- **A part of a picture** is `crop: [x, y, w, h]`, in the picture's own pixels. `pixels: true` enlarges
+  with hard edges, to show the pixels of a screenshot.
+- **The border** is drawn on the edge of the picture, and `radius` rounds its corners: half of the size
+  makes a circle. Transparent pictures (logos) stay transparent.
+- **Text in an SVG** needs its font installed, otherwise Inter is used and `motion check` warns. To be
+  safe, save the logo with its text as paths, or as a large PNG.
+
+| You want | Write |
+|---|---|
+| a logo, 300 px high | `h: 300` |
+| a photo that fills the whole scene | `x: 0, y: 0, w: 1920, h: 1080, fit: cover` |
+| a round photo | `w: 400, h: 400, fit: cover, radius: 200` |
+| a small part, very large | `w: 1400, crop: [100, 200, 140, 30], pixels: true` |
+| a QR code | `w: 420`, with white space around the code in the picture itself |
+
+`motion watch` renders again when the picture changes. Example:
+[template/examples/image.yaml](../template/examples/image.yaml).
 
 ## Keyboard shortcuts
 
@@ -305,6 +351,10 @@ It measures for 1080p and for 4K, and looks at the picture's edges, at the box o
 need a second line. In a `code` window it names the line of the file, and it warns when the typing or a
 mark ends after the scene.
 
+Every [picture](#showing-a-picture) is read completely, so a broken file is an error here and not in the
+middle of a long render. There is a warning for a picture that is shown much larger than it is, one that
+runs out of the scene because its height follows from `w`, and an SVG whose font isn't installed.
+
 ## Editor support
 
 `motion schema` prints a JSON Schema for scene files; the repository ships it as
@@ -315,7 +365,7 @@ field descriptions and error highlighting:
 - **TOML (Taplo / Even Better TOML):** first line `#:schema ../scene.schema.json`
 
 While editing, `motion watch video.yaml 05_ --at 6` re-renders a PNG preview every time you save, also
-when you save a file that `code` shows.
+when you save a file that `code` or `image` shows.
 
 ## Writing scenes with Claude
 

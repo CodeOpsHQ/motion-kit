@@ -2,6 +2,7 @@
 //! `motion check`: text that is too long for its place. The layout never cuts a text, so one that is
 //! too long runs out of the picture, out of its box or over the border, and only the picture shows it.
 //! The elements are already built here, so this measures the real outlines of the letters.
+//! For `image` it finds pictures that are too small, too high, or need a font that isn't there.
 use super::model::Element;
 use crate::paint::R;
 use crate::scene::{Content, El, Prim, Track};
@@ -17,6 +18,8 @@ const TOL: f32 = 1.0;
 /// Closer than this (px) to the border of a box looks like touching it. (The tightest text that
 /// looks right in the 440 scenes this was tried on has 5.9 px.)
 const NEAR: f32 = 4.0;
+/// A picture that is enlarged more than this looks soft.
+const SOFT: f32 = 1.5;
 
 /// Warnings for one scene, e.g. `scene "intro", element 3 (text "podman ps"): 40 px too wide for the picture`.
 pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32), dur: f32) -> Vec<String> {
@@ -30,6 +33,7 @@ pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32),
         out.push(format!("scene {scene:?}, chapter: the title needs more than one line and runs into the bar under it"));
     }
     for (i, p) in placed.iter().enumerate() {
+        out.extend(image(p, picture).into_iter().map(|what| format!("scene {scene:?}, element {} ({}{}): {what}", i + 1, p.el.kind(), said(p.el))));
         let Some(text) = ink(p.els) else { continue };
         let problem = over(text.union(own_width(p).unwrap_or(text)), picture, "of the picture")
             .or_else(|| in_box(text, own_box(p)?, "its box"))
@@ -43,6 +47,30 @@ pub fn check(scene: &str, chapter: &[El], placed: &[Placed], canvas: (f32, f32),
         if end > dur + 0.05 {
             out.push(format!("{whose}: the typing or a mark ends at {end:.1} s, after the end of the scene ({dur:.1} s)"));
         }
+    }
+    out
+}
+
+/// What is wrong with an `image`.
+fn image(p: &Placed, picture: R) -> Vec<String> {
+    let Element::Image(im) = p.el else { return vec![] };
+    let Content::Prims(prims) = &p.els[0].content else { return vec![] };
+    let Some((pic, part, rect)) = prims.iter().find_map(|p| if let Prim::Image { pic, part, rect, .. } = p { Some((pic, part, rect)) } else { None }) else { return vec![] };
+    let mut out = vec![];
+    // with both `w` and `h` someone chose the size; with one of them the other is a surprise
+    if im.w.is_none() || im.h.is_none() {
+        out.extend(over(p.els[0].bbox, picture, "of the scene").map(|what| format!("the picture {what}")));
+    }
+    let scale = crate::text::scale();
+    let larger = rect.w * scale / part.w;
+    if larger > SOFT && !pic.is_svg() && im.pixels != Some(true) {
+        let at = if scale > 1.0 { " in 4K" } else { "" };
+        let all = p.els[0].bbox; // `part` is a bit smaller: without what is under the border
+        let (w, h) = (part.w * all.w / rect.w, part.h * all.h / rect.h);
+        out.push(format!("looks soft{at}: {w:.0}x{h:.0} pixels are shown {larger:.1} times larger; use a larger picture, or make it at most {:.0} px wide", (all.w * SOFT / larger).floor()));
+    }
+    for font in &pic.missing_fonts {
+        out.push(format!("its text needs the font {font:?}, which is not installed here, so another one is drawn; install it, or save the picture with the text as paths"));
     }
     out
 }
@@ -146,6 +174,7 @@ fn said(el: &Element) -> String {
         Element::Code(e) => e.file.as_ref().or(e.title.as_ref()).or(e.text.as_ref()).unwrap(),
         Element::Window(e) => &e.title,
         Element::Keys(e) => &e.keys.join(" "),
+        Element::Image(e) => &e.file,
         _ => return String::new(),
     };
     let plain = crate::text::plain(text);
@@ -206,6 +235,16 @@ mod tests {
     }
 
     #[test]
+    fn finds_pictures_that_do_not_fit() {
+        let logo = |fields: &str| format!("image: {{ file: assets/codeops-logo.png, {fields} }}"); // 2790 x 2541
+        assert_eq!(warnings(&[&logo("x: 100, y: 100, w: 600, crop: [0, 0, 400, 100]")]), [""; 0]);
+        one(&[&logo("x: 100, y: 100, w: 800, crop: [0, 0, 400, 100]")], &["element 1 (image \"assets/codeops-logo.png\"): looks soft: 400x100 pixels are shown 2.0 times larger", "at most 600 px"]);
+        one(&[&logo("x: 100, y: 500, w: 690")], &["the picture runs 49 px out of the scene at the bottom"]);
+        assert_eq!(warnings(&[&logo("x: -100, y: 500, w: 690, h: 690, fit: cover")]), [""; 0]); // both given: meant like that
+        assert_eq!(warnings(&[&logo("x: 100, y: 100, w: 900, crop: [0, 0, 20, 10], pixels: true")]), [""; 0]);
+    }
+
+    #[test]
     fn a_chapter_title_has_one_line() {
         let card = |title: &str| {
             crate::fonts::init().unwrap();
@@ -219,7 +258,7 @@ mod tests {
     #[test]
     fn our_own_files_have_no_warnings() {
         crate::fonts::init().unwrap();
-        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml", "examples/code.yaml"] {
+        for f in ["scenes/podman.yaml", "scenes/kit.yaml", "examples/hello.yaml", "examples/demo.yaml", "examples/keys.yaml", "examples/code.yaml", "examples/image.yaml"] {
             assert_eq!(crate::scenefile::load(Path::new(f)).unwrap().warnings, [""; 0], "{f}");
         }
     }

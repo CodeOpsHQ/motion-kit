@@ -118,6 +118,16 @@ pub enum IconKind {
     Warn,
 }
 
+/// How a picture fits into `w` x `h`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    /// All of the picture is visible, as large as it fits, in the middle (default).
+    Contain,
+    /// Fills all of `w` x `h`; what is too much on two sides is cut off.
+    Cover,
+}
+
 /// `-webkit-text-stroke` (outlined text; combine with `color: transparent`).
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -318,6 +328,32 @@ element! {
 }
 
 element! {
+    /// A picture from a file: PNG, JPG, WebP or SVG. It is never stretched: with only `w` or only `h`, the
+    /// other one comes from the shape of the picture.
+    Image {
+        x: Num, y: Num,
+        /// The picture. Its path starts at the folder of the scene file.
+        file: String,
+        /// Width in px (give `w`, `h` or both).
+        #[serde(default)] w: Option<Num>,
+        /// Height in px.
+        #[serde(default)] h: Option<Num>,
+        /// With both `w` and `h`: `contain` shows all of the picture in the middle (default), `cover` fills them and cuts off the rest.
+        #[serde(default)] fit: Option<Fit>,
+        /// Show only this part: `[x, y, w, h]` in the picture's own pixels.
+        #[serde(default)] crop: Option<Vec<Num>>,
+        /// Enlarge with hard edges, every pixel a square (to show the pixels of a screenshot). Default: smooth.
+        #[serde(default)] pixels: Option<bool>,
+        /// Corner radius in px.
+        #[serde(default)] radius: Option<Num>,
+        /// Border on the edge of the picture.
+        #[serde(default)] border: Option<BorderDef>,
+        /// Shadows behind the picture, like those of `box`.
+        #[serde(default)] shadows: Option<Vec<ShadowDef>>,
+    }
+}
+
+element! {
     /// Numbered circle.
     Number {
         x: Num, y: Num,
@@ -449,6 +485,7 @@ pub enum Element {
     Code(Code),
     Keys(Keys),
     Icon(Icon),
+    Image(Image),
     Number(Number),
     Arrow(Arrow),
     Line(Line),
@@ -473,6 +510,7 @@ impl Element {
             Element::Code(_) => "code",
             Element::Keys(_) => "keys",
             Element::Icon(_) => "icon",
+            Element::Image(_) => "image",
             Element::Number(_) => "number",
             Element::Arrow(_) => "arrow",
             Element::Line(_) => "line",

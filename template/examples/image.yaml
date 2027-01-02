@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../scene.schema.json
+# Pictures from files: PNG, JPG, WebP or SVG.
+#   motion render examples/image.yaml out
+scenes:
+  # with only `w`, the height comes from the shape of the picture
+  - name: 01_screenshot
+    dur: 5
+    elements:
+      - label: "01 · A SCREENSHOT"
+      - image:
+          file: ../../docs/images/code.webp
+          x: 480
+          y: 260
+          w: 960
+          radius: 20
+          border: { width: 3, color: g }
+          shadows: [{ y: 24, blur: 70, color: "rgba(0,0,0,0.55)" }]
+          in: 0.3
+          anim: pop
+
+  # an SVG is sharp at every size; `fit: cover` fills the box, and a large radius makes it round
+  - name: 02_logo-and-photo
+    dur: 5
+    elements:
+      - label: "02 · A LOGO AND A ROUND PHOTO"
+      - image: { file: ../assets/codeops-logo.png, x: 200, y: 260, h: 560, in: 0.3, anim: pop }
+      - image: { file: files/landscape.svg, x: 1060, y: 260, w: 560, h: 560, fit: cover, radius: 280, border: { width: 8, color: g }, in: 0.8, anim: pop }
+
+  # only a part of the picture, enlarged so that every pixel is a square
+  - name: 03_pixels
+    dur: 5
+    elements:
+      - label: "03 · THE PIXELS OF A LETTER"
+      - image: { file: ../../docs/images/code.webp, x: 80, y: 300, w: 760, radius: 14, border: { width: 3, color: line }, in: 0.2, anim: fade }
+      - image: { file: ../../docs/images/code.webp, x: 960, y: 300, w: 880, crop: [462, 347, 112, 36], pixels: true, radius: 14, border: { width: 4, color: g }, in: 0.9, anim: pop }
+      - text: { x: 960, y: 620, text: '<span class="mono">pixels: true</span>', size: 44, w: 880, center: true, in: 1.2 }

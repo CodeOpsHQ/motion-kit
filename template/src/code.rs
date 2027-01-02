@@ -227,7 +227,7 @@ mod tests {
 
     fn picture(els: &Els, t: f32) -> Vec<u8> {
         let mut frame = Pixmap::new(1920, 1080).unwrap();
-        Built::new(els, 1.0).render(&mut frame, t);
+        Built::new(els, 1.0).unwrap().render(&mut frame, t);
         frame.data().to_vec()
     }
 

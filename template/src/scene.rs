@@ -4,9 +4,11 @@
 //! Each element is drawn once into its own sprite at output resolution. A frame is then just
 //! the background plus every sprite composited with its animated opacity / transform / clip.
 use crate::paint::*;
+use crate::picture::Picture;
 use rayon::prelude::*;
 use std::ops::{Add, AddAssign};
-use tiny_skia::{FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pattern, Pixmap, Rect, SpreadMode, Stroke, StrokeDash, Transform};
+use std::sync::Arc;
+use tiny_skia::{FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pattern, Pixmap, Rect, SpreadMode, Stroke, StrokeDash, Transform};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnimKind {
@@ -52,6 +54,8 @@ pub enum Prim {
     Fill { path: Path, color: Rgba },
     /// Stroke with round caps and joins.
     Stroke { path: Path, color: Rgba, width: f32 },
+    /// A part of a picture (in its own pixels) in a rounded rectangle.
+    Image { pic: Arc<Picture>, part: R, rect: R, radius: f32, hard: bool },
 }
 
 impl Prim {
@@ -76,13 +80,15 @@ impl Prim {
             }
             Prim::Fill { path, .. } => Some(R::from_sk(path.bounds()).inflate(1.0)),
             Prim::Stroke { path, width, .. } => Some(R::from_sk(path.bounds()).inflate(width / 2.0 + 1.0)),
+            Prim::Image { rect, .. } => Some(rect.inflate(1.0)),
         }
     }
 
-    fn draw(&self, pix: &mut Pixmap, tf: Transform, s: f32) {
+    /// Only a picture can fail: its file may be broken.
+    fn draw(&self, pix: &mut Pixmap, tf: Transform, s: f32) -> Result<(), String> {
         match self {
             Prim::Box { rect, radii, bg, border, dashed, shadows } => {
-                let Some(shape) = rrect(*rect, *radii) else { return };
+                let Some(shape) = rrect(*rect, *radii) else { return Ok(()) };
                 for sh in shadows.iter().rev() {
                     let sr = radii.map(|r| if r > 0.0 { (r + sh.spread).max(0.0) } else { 0.0 });
                     if let Some(sp) = rrect(rect.inflate(sh.spread).offset(sh.dx, sh.dy), sr) {
@@ -135,7 +141,22 @@ impl Prim {
                 let st = Stroke { width: *width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
                 pix.stroke_path(path, &paint(*color), &st, tf, None);
             }
+            Prim::Image { pic, part, rect, radius, hard } => {
+                // on whole pixels, so a picture that is shown at its own size stays exactly as it is
+                let (x0, y0) = ((rect.x * s + tf.tx).round(), (rect.y * s + tf.ty).round());
+                let (w, h) = ((rect.right() * s + tf.tx).round() - x0, (rect.bottom() * s + tf.ty).round() - y0);
+                let mut img = pic.draw(*part, w.max(1.0) as u32, h.max(1.0) as u32, *hard)?;
+                if *radius > 0.0
+                    && let Some(shape) = rrect(R::new(0.0, 0.0, w, h), [radius * s; 4])
+                    && let Some(mut mask) = Mask::new(img.width(), img.height())
+                {
+                    mask.fill_path(&shape, FillRule::Winding, true, Transform::identity());
+                    img.apply_mask(&mask);
+                }
+                blend_at(pix, &img, x0 as i32, y0 as i32, 1.0, None);
+            }
         }
+        Ok(())
     }
 }
 
@@ -274,6 +295,13 @@ pub struct Scene {
     pub els: Els,
 }
 
+impl Scene {
+    pub fn pictures(&self) -> impl Iterator<Item = &Arc<Picture>> {
+        let prims = self.els.0.iter().flat_map(|e| if let Content::Prims(p) = &e.content { p.as_slice() } else { &[] });
+        prims.filter_map(|p| if let Prim::Image { pic, .. } = p { Some(pic) } else { None })
+    }
+}
+
 // ---------------------------------------------------------------- runtime
 
 struct Sprite {
@@ -302,18 +330,18 @@ pub struct Built {
     s: f32,
 }
 
-fn make_sprite(prims: &[Prim], s: f32) -> Option<Sprite> {
-    let b = prims.iter().filter_map(|p| p.bounds()).reduce(R::union)?;
+fn make_sprite(prims: &[Prim], s: f32) -> Result<Option<Sprite>, String> {
+    let Some(b) = prims.iter().filter_map(|p| p.bounds()).reduce(R::union) else { return Ok(None) };
     let x0 = (b.x * s).floor() as i32 - 2;
     let y0 = (b.y * s).floor() as i32 - 2;
     let x1 = (b.right() * s).ceil() as i32 + 2;
     let y1 = (b.bottom() * s).ceil() as i32 + 2;
-    let mut pix = Pixmap::new((x1 - x0).max(1) as u32, (y1 - y0).max(1) as u32)?;
+    let Some(mut pix) = Pixmap::new((x1 - x0).max(1) as u32, (y1 - y0).max(1) as u32) else { return Ok(None) };
     let tf = Transform::from_row(s, 0.0, 0.0, s, -x0 as f32, -y0 as f32);
     for p in prims {
-        p.draw(&mut pix, tf, s);
+        p.draw(&mut pix, tf, s)?;
     }
-    Some(Sprite { pix, ox: x0, oy: y0 })
+    Ok(Some(Sprite { pix, ox: x0, oy: y0 }))
 }
 
 #[derive(Clone, Copy)]
@@ -394,25 +422,28 @@ fn state(e: &BEl, t: f32, s: f32) -> St {
 }
 
 impl Built {
-    pub fn new(els: &Els, s: f32) -> Built {
-        let els = els
+    /// Fails when a picture can't be read.
+    pub fn new(els: &Els, s: f32) -> anyhow::Result<Built> {
+        let els: Result<Vec<BEl>, String> = els
             .0
             .par_iter()
             .enumerate()
-            .map(|(i, e)| BEl {
-                draw: match &e.content {
-                    Content::Prims(p) => Draw::Sprites(vec![make_sprite(p, s)]),
-                    Content::Variants(v) => Draw::Sprites(v.iter().map(|p| make_sprite(p, s)).collect()),
-                    Content::Line { pts, color, width } => Draw::Line { pts: pts.clone(), color: *color, width: *width },
-                },
-                bbox: e.bbox,
-                anim: e.anim,
-                origin_left: e.origin_left,
-                parent: e.parent.map(|k| i - k),
-                track: e.track.clone(),
+            .map(|(i, e)| {
+                Ok(BEl {
+                    draw: match &e.content {
+                        Content::Prims(p) => Draw::Sprites(vec![make_sprite(p, s)?]),
+                        Content::Variants(v) => Draw::Sprites(v.iter().map(|p| make_sprite(p, s)).collect::<Result<_, _>>()?),
+                        Content::Line { pts, color, width } => Draw::Line { pts: pts.clone(), color: *color, width: *width },
+                    },
+                    bbox: e.bbox,
+                    anim: e.anim,
+                    origin_left: e.origin_left,
+                    parent: e.parent.map(|k| i - k),
+                    track: e.track.clone(),
+                })
             })
             .collect();
-        Built { els, s }
+        Ok(Built { els: els.map_err(anyhow::Error::msg)?, s })
     }
 
     /// Composite all elements at time `t` onto `frame` (which already holds the background).

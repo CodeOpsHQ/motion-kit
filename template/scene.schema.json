@@ -1062,6 +1062,18 @@
         {
           "type": "object",
           "properties": {
+            "image": {
+              "$ref": "#/$defs/Image"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "image"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "number": {
               "$ref": "#/$defs/Number"
             }
@@ -1154,6 +1166,21 @@
           "required": [
             "spinner"
           ]
+        }
+      ]
+    },
+    "Fit": {
+      "description": "How a picture fits into `w` x `h`.",
+      "oneOf": [
+        {
+          "description": "All of the picture is visible, as large as it fits, in the middle (default).",
+          "type": "string",
+          "const": "contain"
+        },
+        {
+          "description": "Fills all of `w` x `h`; what is too much on two sides is cut off.",
+          "type": "string",
+          "const": "cover"
         }
       ]
     },
@@ -1364,6 +1391,155 @@
           "type": "string",
           "const": "warn"
         }
+      ]
+    },
+    "Image": {
+      "description": "A picture from a file: PNG, JPG, WebP or SVG. It is never stretched: with only `w` or only `h`, the\nother one comes from the shape of the picture.",
+      "type": "object",
+      "properties": {
+        "anim": {
+          "description": "Entrance animation (default `up`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "border": {
+          "description": "Border on the edge of the picture.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BorderDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "crop": {
+          "description": "Show only this part: `[x, y, w, h]` in the picture's own pixels.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Num"
+          }
+        },
+        "dur": {
+          "description": "Animation duration in seconds (default 0.6).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "description": "The picture. Its path starts at the folder of the scene file.",
+          "type": "string"
+        },
+        "fit": {
+          "description": "With both `w` and `h`: `contain` shows all of the picture in the middle (default), `cover` fills them and cuts off the rest.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "h": {
+          "description": "Height in px.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in": {
+          "description": "Time in seconds when the element appears (with its animation). Omit to show it from the start.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "description": "Time in seconds when the element fades out (0.35 s).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pixels": {
+          "description": "Enlarge with hard edges, every pixel a square (to show the pixels of a screenshot). Default: smooth.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "radius": {
+          "description": "Corner radius in px.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shadows": {
+          "description": "Shadows behind the picture, like those of `box`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ShadowDef"
+          }
+        },
+        "w": {
+          "description": "Width in px (give `w`, `h` or both).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Num"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/Num"
+        },
+        "y": {
+          "$ref": "#/$defs/Num"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "file"
       ]
     },
     "Keys": {

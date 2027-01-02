@@ -170,6 +170,15 @@ impl Ttf {
     }
 }
 
+/// The built-in font files, for the text in SVG pictures.
+pub fn builtin() -> Vec<Vec<u8>> {
+    let mono = EMBEDDED.iter().filter(|(_, fam, w, _)| *fam == Family::Mono && *w >= 700);
+    let mut files: Vec<Vec<u8>> = mono.filter_map(|(.., bytes)| woff2_patched::decode::convert_woff2_to_ttf(&mut &bytes[..]).ok()).collect();
+    files.push(INTER_FULL.bytes().to_vec());
+    files.extend(LIBERATION.iter().map(|(_, f)| f.bytes().to_vec()));
+    files
+}
+
 fn make_font(data: &'static [u8], wght: Option<f32>) -> Option<Font> {
     let mut face = Face::from_slice(data, 0)?;
     if let Some(w) = wght {

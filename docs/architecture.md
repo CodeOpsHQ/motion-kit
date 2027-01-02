@@ -1,6 +1,6 @@
 # How motion works
 
-`motion` is a single Rust program, about 9,000 lines in [`template/src/`](../template/src). It
+`motion` is a single Rust program, about 10,000 lines in [`template/src/`](../template/src). It
 replaced a Node + headless Chrome pipeline that rendered HTML pages frame by frame, and it is
 carefully matched to those old renders, so new clips look identical to the existing videos.
 
@@ -10,11 +10,12 @@ scene file (YAML / TOML / RON)
    │  scenefile/expr.rs    evaluate "$x0 + $w / 2" expressions, $W/$H, cycle detection
    ▼
 scenefile/build.rs         theme, canvas, fonts, background options; each element → helpers
-   │  scenefile/fit.rs     text that is too long for its place → the warnings of `motion check`
+   │  scenefile/fit.rs     text that is too long, pictures that are too small → the warnings of `motion check`
    ▼
 helpers.rs                 the building blocks: txt, node, card, chip, codebox, keys, arrow, …
    │  code.rs              the `code` element: lines on a letter grid, typing, room for new lines, marks
    │  syntax.rs            its colors: the languages and themes of bat (syntect, two-face) and assets/syntax/
+   │  picture.rs           the files of `image`: PNG, JPG, WebP (image), SVG (resvg), color profiles, scaling
    ▼
 scene.rs                   sprites (pre-rendered layers) + animation tracks per element
    │  text.rs              markup parser, line layout with CSS-like metrics
@@ -62,6 +63,20 @@ cli.rs                     options every rendering command shares (size, format,
   each line starts with a command (tmux, Sway, Ghostty, kitty). The whole file is colored first, then the
   shown lines are cut out of it, so a part of a file has the right colors too.
 - **Unknown files** stay plain text; coloring never fails a render.
+
+## Showing pictures
+
+- **Reading.** `picture.rs` reads only the size of a file when the scenes are built, and its pixels when
+  the sprite of a scene is drawn. They are not kept, so many large photos need little memory. `motion
+  check` reads every file completely.
+- **Scaling.** A picture is scaled once, from its own pixels to the final ones (Lanczos-3), and its edges
+  are rounded to whole pixels. One that is shown at its own size is copied byte for byte; a test checks
+  that.
+- **Photos** are turned by the note of the camera (EXIF) and converted to sRGB when they have another
+  color profile.
+- **SVG** is drawn by [resvg](https://github.com/linebender/resvg) at the final size. Its text uses the
+  built-in fonts first, then those of the computer. A missing font is replaced by Inter and noted for
+  `motion check`.
 
 ## Matching Chrome
 

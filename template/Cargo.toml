@@ -33,6 +33,10 @@ schemars = { version = "1", features = ["indexmap2"] }
 # syntax colors for the `code` element: the engine, languages and themes of `bat`
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy", "plist-load", "yaml-load"] }
 two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
+# the `image` element: PNG, JPG and WebP, and SVG at any size
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+moxcms = "0.8"  # color profiles of photos (the `image` crate uses it too)
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "raster-images"] }
 openh264 = { version = "0.9", optional = true, default-features = false, features = ["source"] }
 
 [features]

@@ -24,6 +24,7 @@ mod mp4read;
 mod openh264;
 mod output;
 mod paint;
+mod picture;
 mod scene;
 mod scenefile;
 mod syntax;
@@ -57,8 +58,8 @@ const LONG_ABOUT: &str = "\
 Render CodeOps HQ motion graphics from scene files (YAML, TOML or RON).
 
 A scene file describes one video: a list of scenes, each with a length and a list of elements
-(titles, text, diagram boxes, arrows, real code, keyboard keys, ...) that appear at given times. motion
-renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
+(titles, text, diagram boxes, arrows, real code, pictures, keyboard keys, ...) that appear at given times.
+motion renders every scene to its own clip: MP4, transparent MOV/WebM overlays, PNG frames or stills.
 
 motion also makes the channel intro (`motion intro`, any length, six built-in sounds) and puts
 screen recordings into the branded frame (`motion frame`). Fonts, the logo, the sounds and H.264
@@ -127,7 +128,7 @@ EXAMPLES:
 
 const WATCH_LONG_ABOUT: &str = "\
 Watch a scene file and re-render PNG previews of the selected scenes every time it is saved, or a file
-that one of its `code` elements shows.
+that one of its `code` or `image` elements shows.
 
 Open the PNG in an image viewer that reloads changed files. Errors in the file are printed and
 watching continues, so you can fix them and save again.";
@@ -147,12 +148,16 @@ Mistakes are reported with the file, line and column, and a suggestion where one
 Text that is too long is a warning (the file still renders): it runs out of the picture, out of its
 box or its width `w`, or it touches the border. So is typing in a `code` window that ends after the scene.
   scene \"05_ports\", element 3 (codebox \"$ podman run -d --name web -p…\"): the text runs 84 px out of
-  its box on the right";
+  its box on the right
+
+Pictures (`image`) are read completely, and there is a warning when one is too small to look sharp in 4K,
+runs out of the picture, or is an SVG with a font that is not installed.";
 
 const ELEMENTS_HELP: &str = "\
 EXAMPLES:
   motion elements           every element with a one-line description
-  motion elements node      all fields of `node`, with types and descriptions";
+  motion elements node      all fields of `node`, with types and descriptions
+  motion elements image     how to show a screenshot, a photo or a logo";
 
 const COMPLETIONS_LONG_ABOUT: &str = "\
 Print the shell completion script for bash, zsh, fish or PowerShell.
@@ -363,6 +368,9 @@ fn check(file: &Path) -> Result<(scenefile::Loaded, Vec<String>)> {
     let mut warnings = scenefile::load(file)?.warnings;
     text::set_scale(1.0);
     let l = scenefile::load(file)?;
+    for sc in &l.scenes {
+        sc.pictures().try_for_each(|p| p.verify()).map_err(|e| anyhow::anyhow!("scene {:?}: {e}", sc.name))?;
+    }
     let element = |w: &str| w.split("): ").next().unwrap_or(w).to_string();
     let known: Vec<String> = warnings.iter().map(|w| element(w)).collect();
     warnings.extend(l.warnings.iter().filter(|w| !known.contains(&element(w))).cloned());
@@ -401,7 +409,7 @@ impl Job {
         let s = self.scale as f32;
         self.sel.par_iter().try_for_each(|&i| -> Result<()> {
             let sc = &self.loaded.scenes[i];
-            let built = Built::new(&sc.els, s);
+            let built = Built::new(&sc.els, s).with_context(|| format!("scene {:?}", sc.name))?;
             let mut frame = self.bg.new_frame();
             let t = at.unwrap_or(sc.dur - 0.05).clamp(0.0, sc.dur);
             self.bg.draw(&mut frame, t);
@@ -429,7 +437,7 @@ fn render(a: RenderArgs) -> Result<()> {
             continue;
         }
         let t0 = Instant::now();
-        let built = Built::new(&sc.els, job.scale as f32);
+        let built = Built::new(&sc.els, job.scale as f32).with_context(|| format!("scene {:?}", sc.name))?;
         let frames = (sc.dur * fps as f32).round() as u32;
         output::render_scene(&job.bg, &built, frames, fps, size, job.scale, format, codec, a.enc.crf, &a.out_dir, &sc.name)?;
         println!("{}: {} frames in {:.1} s", sc.name, frames, t0.elapsed().as_secs_f32());
@@ -444,7 +452,7 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 
 fn watch(a: WatchArgs) -> Result<()> {
     println!("watching {} -> {}/ (Ctrl+C to stop)", a.file.display(), a.out.display());
-    let mut files = vec![a.file.clone()]; // the scene file and the files its `code` elements show
+    let mut files = vec![a.file.clone()]; // the scene file and the files that its elements show
     let mut last: Vec<Option<SystemTime>> = vec![];
     loop {
         let now: Vec<Option<SystemTime>> = files.iter().map(|f| mtime(f)).collect();
